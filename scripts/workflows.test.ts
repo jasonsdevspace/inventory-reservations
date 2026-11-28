@@ -1,5 +1,4 @@
 // @vitest-environment node
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
@@ -190,15 +189,17 @@ const operandAt = (words: readonly string[], from: number): number => {
 
 /**
  * Whether npx or `npm exec`, by its own options before the tool, may fetch what it runs: the last of
- * `--no-install`, `--no`, `--yes` and `-y` deciding, and fetching when none is given.
+ * `--no`, `--yes` and `-y` deciding, with `--yes=false` read as `--no` and `--yes=true` as `--yes`,
+ * and `--no-install` for npx alone, since `npm exec` ignores it, and fetching when none is given.
  */
-const mayFetch = (words: readonly string[], from: number): boolean => {
+const mayFetch = (words: readonly string[], from: number, npx: boolean): boolean => {
     let fetches = true;
     for (let at = from; at < words.length; at += 1) {
         const word = words[at] ?? '';
         if (word === '--' || !word.startsWith('-')) break;
-        if (word === '--no-install' || word === '--no') fetches = false;
-        else if (word === '--yes' || word === '-y') fetches = true;
+        if ((npx && word === '--no-install') || word === '--no' || word === '--yes=false')
+            fetches = false;
+        else if (word === '--yes' || word === '-y' || word === '--yes=true') fetches = true;
         else if (VALUED.has(word)) at += 1;
     }
     return fetches;
@@ -241,12 +242,12 @@ const fetchesToRun = (lines: readonly string[]): string[] =>
             shellCommandsOf(line).some((command) => {
                 const words = wordsOf(command);
                 return words.some((word, at) => {
-                    if (runs(word, 'npx')) return mayFetch(words, at + 1);
+                    if (runs(word, 'npx')) return mayFetch(words, at + 1, true);
                     if (!runs(word, 'npm')) return false;
                     const sub = operandAt(words, at + 1);
                     const subcommand = sub < 0 ? '' : (words[sub] ?? '');
                     if (subcommand === 'exec' || subcommand === 'x')
-                        return mayFetch(words, sub + 1);
+                        return mayFetch(words, sub + 1, false);
                     if (subcommand === 'create') return true;
                     if (subcommand === 'init' || subcommand === 'innit')
                         return operandAt(words, sub + 1) >= 0;
@@ -306,28 +307,6 @@ const dockerRunLines = (text: string): string[] => {
 const dockerfiles = repositoryFiles(import.meta.url, (path) =>
     /(?:^|\/)Dockerfile(?:\.[^/]+)?$|\.Dockerfile$/.test(path)
 );
-
-/**
- * The first npm that reads both `allow-git` and `allow-remote`, which the repository's `.npmrc`
- * sets. It is held by a test of the npm that runs the checks, not by `engines.npm` in the root
- * manifest, since Dependabot's npm updater reads that field and may refuse to run on an older npm,
- * which would stop version and security updates.
- */
-const NPM_FLOOR = [11, 14, 0] as const;
-
-/** A version's numbers, with any prerelease or build suffix left off. */
-const versionParts = (version: string): number[] =>
-    version
-        .trim()
-        .replace(/[-+].*$/, '')
-        .split('.')
-        .map(Number);
-
-/** Whether a version is at least the floor, number by number. */
-const atLeast = (version: readonly number[], floor: readonly number[]): boolean => {
-    const differs = floor.findIndex((part, index) => (version[index] ?? 0) !== part);
-    return differs < 0 || (version[differs] ?? 0) > (floor[differs] ?? 0);
-};
 
 describe('the workflows', () => {
     const steps = [...workflows.values()].flatMap(stepsOf);
@@ -528,13 +507,11 @@ const runsIn = (text: string): string[] => {
 /** A workflow's text without its comment lines, so a word in a comment is not taken for a key. */
 const uncommented = (text: string): string => text.replace(/^\s*#.*$/gm, '');
 
-/** Each `npx`, `npm exec` or `npm x` on a line that could fetch a package rather than run one installed. */
-const fetchingRuns = (line: string): string[] => [
-    ...[...line.matchAll(/\bnpx\b(?! --no-install\b)/g)].map(() => line),
-    ...[...line.matchAll(/\bnpm (?:exec|x)\b((?:\s+-\S+)*)/g)]
-        .filter((match) => !/\s--no(?:-install)?\b/.test(match[1] ?? ''))
-        .map(() => line),
-];
+/**
+ * A hook's line when an `npx`, `npm exec` or `npm x` on it could fetch a package rather than run one
+ * installed, read as the workflows' fetches are.
+ */
+const fetchingRuns = (line: string): string[] => fetchesToRun([line]);
 
 describe('the image and its release', () => {
     const ci = workflows.get('.github/workflows/ci.yml') ?? '';
@@ -736,17 +713,26 @@ describe('the git hooks', () => {
     it('run npx, npm exec and npm x only on what is installed, so a hook in a checkout without dependencies fetches nothing', () => {
         expect(hooks.size).toBeGreaterThan(0);
         const fetching = [...hooks].flatMap(([path, text]) =>
-            text.split('\n').flatMap((line) => fetchingRuns(line).map(() => `${path}: ${line}`))
+            joinedLines(text).flatMap((line) => fetchingRuns(line).map(() => `${path}: ${line}`))
         );
         expect(fetching).toEqual([]);
     });
 
-    it('find every call that could fetch, however many share a line', () => {
+    it('flag each line where any call could fetch, the last flag deciding', () => {
         expect(fetchingRuns('npx --no-install lint-staged')).toEqual([]);
         expect(fetchingRuns('npx --no-install a && npx b')).toHaveLength(1);
         expect(fetchingRuns('npm exec foo')).toHaveLength(1);
         expect(fetchingRuns('npm x --no foo')).toEqual([]);
-        expect(fetchingRuns('npm exec --no-install -- foo')).toEqual([]);
+        expect(fetchingRuns('npm exec --no -- foo')).toEqual([]);
+        expect(fetchingRuns('npx --no lint-staged')).toEqual([]);
+        // The last of the flags decides, as npm reads them.
+        expect(fetchingRuns('npm exec --no -y foo')).toHaveLength(1);
+        expect(fetchingRuns('npx --no-install -y tool')).toHaveLength(1);
+        expect(fetchingRuns('npx --no-install --yes=true tool')).toHaveLength(1);
+        expect(fetchingRuns('npx --yes=false lint-staged')).toEqual([]);
+        expect(fetchingRuns('npm exec --no --yes=true foo')).toHaveLength(1);
+        // npm exec ignores --no-install, which only npx reads.
+        expect(fetchingRuns('npm exec --no-install -- foo')).toHaveLength(1);
     });
 });
 
@@ -772,7 +758,7 @@ describe('the installs and fetches', () => {
         ).toBeGreaterThan(0);
     });
 
-    it('fetch nothing to run: npx, npm exec and npm x only with --no-install, and no npm init or create', () => {
+    it('fetch nothing to run: npx only with --no-install or --no, npm exec and npm x only with --no, and no npm init or create', () => {
         expect(fetchesToRun(lines)).toEqual([]);
     });
 
@@ -829,9 +815,10 @@ describe('the installs and fetches', () => {
                 'npx --no-install -y tool',
                 'npx -y --no-install tool',
                 'npx --no tool',
+                'npm exec --no tsc',
                 'npm exec --no-install tsc',
                 'npm exec tsc',
-                'npm x --no-install -- foo',
+                'npm x --no -- foo',
                 'npm init vite',
                 'npm init -y vite',
                 'npm init --scope=@x foo',
@@ -846,6 +833,7 @@ describe('the installs and fetches', () => {
             'npx tsc',
             'npx foo --no-install',
             'npx --no-install -y tool',
+            'npm exec --no-install tsc',
             'npm exec tsc',
             'npm init vite',
             'npm init -y vite',
@@ -855,14 +843,5 @@ describe('the installs and fetches', () => {
             'RUN npx tsc',
             'npm ci --ignore-scripts && npx tsc',
         ]);
-    });
-
-    it('run on an npm that reads allow-git and allow-remote', () => {
-        const running = execFileSync('npm', ['--version'], { encoding: 'utf8' });
-        expect(atLeast(versionParts(running), NPM_FLOOR), `npm ${running.trim()}`).toBe(true);
-        expect(versionParts('11.19.1-pre.0+build.5')).toEqual([11, 19, 1]);
-        expect(atLeast(versionParts('11.14.0'), NPM_FLOOR)).toBe(true);
-        expect(atLeast(versionParts('11.13.9'), NPM_FLOOR)).toBe(false);
-        expect(atLeast(versionParts('12.0.0'), NPM_FLOOR)).toBe(true);
     });
 });

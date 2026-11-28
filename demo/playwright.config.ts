@@ -37,7 +37,7 @@ export default defineConfig({
         { name: 'phone', use: { ...devices['Pixel 7'] } },
     ],
     webServer: {
-        command: 'npx vite preview --port 4173 --strictPort',
+        command: 'npx --no-install vite preview --port 4173 --strictPort',
         url,
         reuseExistingServer: !process.env.CI,
         timeout: 30_000,
