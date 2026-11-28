@@ -573,6 +573,58 @@ const fetchingRuns = (line: string): string[] => [
         .map(() => line),
 ];
 
+describe('the image and its release', () => {
+    const ci = workflows.get('.github/workflows/ci.yml') ?? '';
+    const release = workflows.get('.github/workflows/release.yml') ?? '';
+    /** The permissions a job grants itself, one per line, as `name: access`. */
+    const grantsOf = (body: string) =>
+        (/^ {8}permissions:\n((?: {12}.*\n)*)/m.exec(body)?.[1] ?? '')
+            .split('\n')
+            .map((line) => line.trim())
+            .filter(Boolean);
+    const holding = (text: string, grant: string) =>
+        jobsOf(text)
+            .filter(({ body }) => grantsOf(body).includes(grant))
+            .map(({ id }) => id);
+
+    it('attests the image CI pushes, by its digest, with a signed provenance kept in the registry', () => {
+        const image = jobsOf(ci).find(({ id }) => id === 'image')?.body ?? '';
+        const attest = stepsOf(image).find(({ text }) =>
+            /uses: actions\/attest@[0-9a-f]{40}\b/.test(text)
+        )?.text;
+        expect(attest).toBeDefined();
+        expect(attest).toMatch(/^\s+if: steps\.pushes\.outputs\.pushes == 'true'\s*$/m);
+        expect(attest).toMatch(/^\s+subject-name: \$\{\{ steps\.name\.outputs\.image \}\}\s*$/m);
+        expect(attest).toMatch(/^\s+subject-digest: \$\{\{ steps\.push\.outputs\.digest \}\}\s*$/m);
+        expect(attest).toMatch(/^\s+push-to-registry: true\s*$/m);
+        // A storage record is kept only for a repository an organization owns.
+        expect(attest).toMatch(/^\s+create-storage-record: false\s*$/m);
+        const steps = stepsOf(image).map(({ text }) => text);
+        expect(steps.findIndex((text) => text === attest)).toBeGreaterThan(
+            steps.findIndex((text) => /^\s+id: push\s*$/m.test(text))
+        );
+        expect(holding(ci, 'attestations: write')).toEqual(['image']);
+        expect(holding(ci, 'id-token: write').filter((id) => id !== 'deploy')).toEqual(['image']);
+        expect(holding(release, 'attestations: write')).toEqual([]);
+        expect(holding(release, 'id-token: write')).toEqual([]);
+    });
+
+    it('tags the image and writes the release on GitHub in jobs of their own, neither holding both writes', () => {
+        expect(holding(release, 'packages: write')).toEqual(['tag']);
+        expect(holding(release, 'contents: write')).toEqual(['release']);
+        const tag = jobsOf(release).find(({ id }) => id === 'tag')?.body ?? '';
+        const github = jobsOf(release).find(({ id }) => id === 'release')?.body ?? '';
+        expect(grantsOf(tag)).toEqual(['contents: read', 'packages: write']);
+        expect(grantsOf(github)).toEqual(['contents: write']);
+        expect(tag).toMatch(
+            /docker buildx imagetools create --tag "\$IMAGE:\$VERSION" "\$IMAGE@\$DIGEST"/
+        );
+        expect(github).toMatch(/^ {8}needs: \[agree, tag\]\s*$/m);
+        expect(github).toMatch(/gh release create "\$TAG"/);
+        expect(github).not.toMatch(/docker|packages/);
+    });
+});
+
 describe("the message workflow's check", () => {
     const message = workflows.get('.github/workflows/message.yml') ?? '';
     const script = runBlockWith(message, 'check-commit-message.mjs');

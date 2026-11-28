@@ -232,11 +232,14 @@ jobs:
         name: Build the image
         runs-on: ubuntu-26.04
         timeout-minutes: 20
-        # It can write packages, to push the image on main, so it runs no action but GitHub's own
-        # and Docker's build actions, and the scans run in the job below, which can only read.
+        # It can write packages, to push the image on main, and sign the image's provenance with
+        # the workflow's own identity, so it runs no action but GitHub's own and Docker's build
+        # actions, and the scans run in the job below, which can only read.
         permissions:
             contents: read
             packages: write
+            id-token: write
+            attestations: write
         outputs:
             name: ${{ steps.name.outputs.image }}
             digest: ${{ steps.push.outputs.digest }}
@@ -309,6 +312,19 @@ jobs:
                   cache-to: type=gha,mode=max
                   sbom: true
                   provenance: mode=max
+
+            # The build's provenance, signed through Sigstore with this workflow's own identity, so
+            # no key is kept, and pushed to the registry beside the image by its digest, where
+            # `gh attestation verify` finds it from any tag that names the image. A storage record is
+            # kept only for a repository an organization owns, so none is asked for.
+            - name: Sign the image's provenance
+              if: steps.pushes.outputs.pushes == 'true'
+              uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+              with:
+                  subject-name: ${{ steps.name.outputs.image }}
+                  subject-digest: ${{ steps.push.outputs.digest }}
+                  push-to-registry: true
+                  create-storage-record: false
 
     # The scans, in a job that can only read packages, so no third-party action runs where the
     # registry can be written. On main it reads the image the job above pushed, by digest, so what

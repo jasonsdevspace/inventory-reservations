@@ -126,32 +126,27 @@ jobs:
                   exit-code: 1
                   trivyignores: .trivyignore.yaml
 
-    release:
-        name: release
+    # The scanned image is named with the version in a job that can write packages and nothing
+    # else, so the job that writes the release on GitHub cannot push an image.
+    tag:
+        name: tag
         needs: agree
         runs-on: ubuntu-26.04
         timeout-minutes: 15
         permissions:
-            contents: write
+            contents: read
             packages: write
         env:
             VERSION: ${{ needs.agree.outputs.version }}
-            PRERELEASE: ${{ needs.agree.outputs.prerelease }}
             DIGEST: ${{ needs.agree.outputs.digest }}
-            TAG: ${{ github.ref_name }}
         steps:
-            - name: Checkout
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-
             # A registry reference has to be lowercase, and an owner's name
             # need not be.
             - name: Name the image
               run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
 
-            # With the docker command itself, so this job, which can write to the repository and
-            # its packages, runs no action but GitHub's own.
+            # With the docker command itself, so this job, which can write packages, runs no action
+            # but GitHub's own.
             - name: Sign in to the registry
               env:
                   TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -170,6 +165,45 @@ jobs:
                       exit 1
                   fi
 
+            # Handed to the job that writes the release, which cannot read the registry.
+            - name: Keep the bill of materials for the release
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: sbom
+                  path: sbom.spdx.json
+                  if-no-files-found: error
+                  retention-days: 7
+
+    # The release on GitHub, in a job that can write the repository and nothing else.
+    release:
+        name: release
+        needs: [agree, tag]
+        runs-on: ubuntu-26.04
+        timeout-minutes: 10
+        permissions:
+            contents: write
+        env:
+            VERSION: ${{ needs.agree.outputs.version }}
+            PRERELEASE: ${{ needs.agree.outputs.prerelease }}
+            DIGEST: ${{ needs.agree.outputs.digest }}
+            TAG: ${{ github.ref_name }}
+        steps:
+            - name: Checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            # The image's name, for the summary.
+            - name: Name the image
+              run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+
+            # Apart from the checkout, so none of its files reaches the folder git and gh run in.
+            - name: Fetch the bill of materials
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  name: sbom
+                  path: ${{ runner.temp }}/sbom
+
             # A release a canceled run left as a draft, or without its bill of
             # materials, is finished rather than skipped. A published release
             # with its bill of materials is left alone.
@@ -179,7 +213,7 @@ jobs:
               run: |
                   release="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG"
                   if gh release view "$TAG" >/dev/null 2>&1; then
-                      gh release upload "$TAG" "sbom.spdx.json#Bill of materials (SPDX)" --clobber
+                      gh release upload "$TAG" "$RUNNER_TEMP/sbom/sbom.spdx.json#Bill of materials (SPDX)" --clobber
                       gh release edit "$TAG" --draft=false
                       echo "the release for $TAG exists, and is published with its bill of materials"
                       printf '### On GitHub\n\n[inventory-reservations %s](%s) was already released, and is published with its bill of materials. The image is `%s:%s`, digest `%s`.\n' "$VERSION" "$release" "$IMAGE" "$VERSION" "$DIGEST" >> "$GITHUB_STEP_SUMMARY"
@@ -198,5 +232,5 @@ jobs:
                   [ "$PRERELEASE" = "true" ] && flags+=(--prerelease)
                   gh release create "$TAG" --title "inventory-reservations $VERSION" \
                       --notes-file notes.md "${flags[@]}" \
-                      "sbom.spdx.json#Bill of materials (SPDX)"
+                      "$RUNNER_TEMP/sbom/sbom.spdx.json#Bill of materials (SPDX)"
                   printf '### Released\n\n[inventory-reservations %s](%s), with the changelog entry as its notes and the bill of materials attached. The image is `%s:%s`, digest `%s`.\n' "$VERSION" "$release" "$IMAGE" "$VERSION" "$DIGEST" >> "$GITHUB_STEP_SUMMARY"

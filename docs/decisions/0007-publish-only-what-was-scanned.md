@@ -48,19 +48,22 @@ fails on an entry that no longer matches anything in its package, so the pull re
 the fix also removes the excuse. The same check runs weekly on a schedule against the published
 image, where a warning fails the run, so a week with no pushes still hears about a date coming up.
 
-**What ships is what was scanned.** On main the image is pushed once, by digest and untagged, with
-a bill of materials and build provenance attached, and that pushed image is the one scanned. A
-publish job tags that digest only after the tests, the demo and the scan have all passed.
+**What ships is what was scanned.** On main the image is pushed once, by digest and untagged, with a
+bill of materials and build provenance attached, and that pushed image is the one scanned. The image
+job also signs the provenance through Sigstore with the workflow's own identity, so no key is kept,
+and pushes the signed attestation to the registry beside the image. A publish job tags that digest
+only after the tests, the demo and the scan have all passed.
 
-**The scans run where nothing can be written.** The image job holds the token that pushes, so it
-runs only GitHub's own actions and Docker's build actions. The scans run in a job of their own that
-can only read packages, which reads the pushed image by its digest on main, and on a pull request,
-where nothing is pushed, the image the build wrote to a file. Any step of any job can write the
-Actions cache, so the image that ships on main is built from its pinned base images with nothing
-read from that cache. A compromised scanner can read an image, and cannot change the one that
-ships, in the registry or through the cache. A release
-scans the same digest again against the day's vulnerability data, gives it the version as a further
-tag, and attaches the same bill of materials. Nothing is rebuilt along the way.
+**The scans run where nothing can be written.** The image job holds the token that pushes and the
+identity that signs, so it runs only GitHub's own actions and Docker's build actions. The scans run
+in a job of their own that can only read packages, which reads the pushed image by its digest on
+main, and on a pull request, where nothing is pushed, the image the build wrote to a file. Any step
+of any job can write the Actions cache, so the image that ships on main is built from its pinned
+base images with nothing read from that cache. A compromised scanner can read an image, and cannot
+change the one that ships, in the registry or through the cache. A release scans the same digest
+again against the day's vulnerability data, gives it the version as a further tag in a job that can
+write packages alone, and attaches the same bill of materials to the release on GitHub in a job that
+can write the repository alone, so no job holds both. Nothing is rebuilt along the way.
 
 ## Consequences
 
@@ -84,9 +87,11 @@ tag, and attaches the same bill of materials. Nothing is rebuilt along the way.
 
 - The image and scan jobs run on every pull request, so the pinning, both scans and the acceptance
   check run before any merge.
-- `scripts/workflows.test.ts` fails on a third-party action in any CI job that can write, other
-  than Docker's actions to set up the builder, sign in and build, and on any action but GitHub's own
-  in a release job that can write.
+- `scripts/workflows.test.ts` fails on a third-party action in any CI job that can write, other than
+  Docker's actions to set up the builder, sign in and build, and on any action but GitHub's own in a
+  release job that can write. It also finds the image job alone attesting the pushed digest with its
+  provenance kept in the registry, and the version tag and the release on GitHub written by jobs
+  that hold one write each.
 - The acceptance check has unit tests for each verdict: still matching, matching nothing, matching
   only another package, near its date, past it, an unreadable date and none.
 - The acceptance file was checked against a real scan in both directions: scoped to `libssl3` it
