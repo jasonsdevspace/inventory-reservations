@@ -204,13 +204,14 @@ jobs:
             # one the deploy job publishes, so what was checked is what ships.
             # It is kept as the Pages artifact here rather than in the deploy
             # job, since the Pages deploy can look for an artifact its own job
-            # has only just finished before it is listed.
+            # has only just finished before it is listed. Kept a week, so the
+            # deploy job can be run again alone after a failure.
             - name: Keep the build for the deploy
               if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
               uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
               with:
                   path: demo/dist
-                  retention-days: 1
+                  retention-days: 7
 
     # The image the service ships as, built on every run from base images
     # pinned by digest. The image and the lockfiles are scanned after the
@@ -536,10 +537,7 @@ jobs:
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         runs-on: ubuntu-26.04
         timeout-minutes: 10
-        # A job's own permissions replace the workflow's, so the read the
-        # checkout needs is named here beside the two Pages needs.
         permissions:
-            contents: read
             pages: write
             id-token: write
         environment:

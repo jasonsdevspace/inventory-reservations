@@ -854,8 +854,8 @@ describe("the demo's deploy", () => {
         const demo = jobs.find(({ id }) => id === 'demo')?.body ?? '';
         const deploy = jobs.find(({ id }) => id === 'deploy')?.body ?? '';
         // The Pages deploy can look for an artifact its own job has only just finished before it
-        // is listed, so the artifact is made in the job that checked the build, and a deploy run
-        // again finds the one it kept.
+        // is listed, so the artifact is made in the job that checked the build, and the deploy
+        // job run again alone finds the one it kept.
         const keep = stepsOf(demo).find(({ text }) =>
             /uses: actions\/upload-pages-artifact@[0-9a-f]{40}\b/.test(text)
         )?.text;
@@ -863,6 +863,8 @@ describe("the demo's deploy", () => {
         expect(keep).toMatch(
             /^\s+if: github\.ref == 'refs\/heads\/main' && github\.event_name != 'pull_request'\s*$/m
         );
+        expect(keep).toMatch(/^\s+retention-days: 7\s*$/m);
+        expect(deploy).toMatch(/^ {8}needs: \[[^\]]*\bdemo\b[^\]]*\]\s*$/m);
         expect(deploy).toMatch(/uses: actions\/deploy-pages@[0-9a-f]{40}\b/);
         expect(deploy).not.toMatch(/uses: actions\/(?:download-artifact|upload-pages-artifact)@/);
         expect(ci).not.toMatch(/\bdemo-dist\b/);
