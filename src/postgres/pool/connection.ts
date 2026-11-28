@@ -55,9 +55,17 @@ export const reusableAfter = (error: unknown): boolean =>
  * Returns the failure that decides whether the connection survives, which is
  * the rollback's own failure when there was one, since a rollback that timed
  * out leaves the connection exactly as unusable as the query that preceded it.
+ *
+ * `ended` says the failure came from the statement that ends the transaction.
+ * A commit the database refuses has already rolled the transaction back, so a
+ * rollback after it would find none open and draw a warning, and is not sent.
  */
-export const rollBackAfter = async (client: Connection, failure: unknown): Promise<unknown> => {
-    if (!reusableAfter(failure)) return failure;
+export const rollBackAfter = async (
+    client: Connection,
+    failure: unknown,
+    ended = false
+): Promise<unknown> => {
+    if (ended || !reusableAfter(failure)) return failure;
     try {
         await client.query('rollback');
         return failure;
@@ -121,14 +129,16 @@ export const withTenant = async <T>(
 ): Promise<T> => {
     const client = await pool.connect();
     let failure: unknown;
+    let ending = false;
     try {
         await client.query(`begin isolation level ${isolation}`);
         await client.query('select set_config($1, $2, true)', ['app.merchant_id', merchantId]);
         const result = await work(client);
+        ending = true;
         await client.query('commit');
         return result;
     } catch (error) {
-        failure = await rollBackAfter(client, error);
+        failure = await rollBackAfter(client, error, ending);
         throw error;
     } finally {
         releaseAfter(client, failure);

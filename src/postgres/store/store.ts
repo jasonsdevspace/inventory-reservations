@@ -417,6 +417,8 @@ const runAttempt = async (
     const client = await pool.connect();
     // Whether a lock wait that runs out was a wait on the key or on the work.
     let claiming = idempotency !== undefined;
+    // Whether the failure came from the statement that ends the transaction.
+    let ending = false;
     let failure: unknown;
     try {
         await client.query(
@@ -465,10 +467,11 @@ const runAttempt = async (
         // itself is worth keeping, so the retry gets the same answer rather
         // than a fresh evaluation against newer stock.
         const shouldCommit = result.ok || idempotency !== undefined;
+        ending = true;
         await client.query(shouldCommit ? 'commit' : 'rollback');
         return { done: true, outcome: { kind: 'applied', result } };
     } catch (error) {
-        failure = await rollBackAfter(client, error);
+        failure = await rollBackAfter(client, error, ending);
         return afterFailure(error, claiming, idempotency);
     } finally {
         releaseAfter(client, failure);
