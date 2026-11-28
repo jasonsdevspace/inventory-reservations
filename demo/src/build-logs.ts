@@ -38,7 +38,8 @@ const described = (log: Rolldown.RolldownLog): string =>
 /** Fails the build on any warning that is not PGlite's or one Vite handles itself. */
 export const failOnWarning: NonNullable<Rolldown.InputOptions['onLog']> = (level, log, handler) => {
     if (level !== 'warn' || (log.code !== undefined && VITES_OWN.has(log.code))) {
-        return handler(level, log);
+        handler(level, log);
+        return;
     }
     if (fromPglite(log)) return;
     throw new Error(`the build warned: ${described(log)}`);
