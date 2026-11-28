@@ -146,7 +146,9 @@ jobs:
               run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
 
             # With the docker command itself, so this job, which can write packages, runs no action
-            # but GitHub's own.
+            # but GitHub's own. Docker keeps the token in ~/.docker/config.json in plain text and
+            # warns so. That is expected: the buildx commands read the credential from that file,
+            # which a credential helper would hide from them, and the token ends with the job.
             - name: Sign in to the registry
               env:
                   TOKEN: ${{ secrets.GITHUB_TOKEN }}

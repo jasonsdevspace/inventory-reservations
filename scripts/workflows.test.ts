@@ -845,3 +845,26 @@ describe('the installs and fetches', () => {
         ]);
     });
 });
+
+describe("the demo's deploy", () => {
+    const ci = workflows.get('.github/workflows/ci.yml') ?? '';
+    const jobs = jobsOf(ci);
+
+    it('keeps the checked build as the Pages artifact in the browser tests job, and deploys only that', () => {
+        const demo = jobs.find(({ id }) => id === 'demo')?.body ?? '';
+        const deploy = jobs.find(({ id }) => id === 'deploy')?.body ?? '';
+        // The Pages deploy can look for an artifact its own job has only just finished before it
+        // is listed, so the artifact is made in the job that checked the build, and a deploy run
+        // again finds the one it kept.
+        const keep = stepsOf(demo).find(({ text }) =>
+            /uses: actions\/upload-pages-artifact@[0-9a-f]{40}\b/.test(text)
+        )?.text;
+        expect(keep).toMatch(/^\s+path: demo\/dist\s*$/m);
+        expect(keep).toMatch(
+            /^\s+if: github\.ref == 'refs\/heads\/main' && github\.event_name != 'pull_request'\s*$/m
+        );
+        expect(deploy).toMatch(/uses: actions\/deploy-pages@[0-9a-f]{40}\b/);
+        expect(deploy).not.toMatch(/uses: actions\/(?:download-artifact|upload-pages-artifact)@/);
+        expect(ci).not.toMatch(/\bdemo-dist\b/);
+    });
+});
