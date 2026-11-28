@@ -310,6 +310,38 @@ jobs:
                   sbom: true
                   provenance: mode=max
 
+    # A provenance of the pushed image that GitHub writes and signs through Sigstore with this
+    # workflow's own identity, so no key is kept, pushed to the registry beside the image by its
+    # digest. BuildKit's own provenance, attached as the image is built, stays unsigned. The
+    # identity that signs is held here, in a job that runs no action but GitHub's own, rather than
+    # in the image job, where Docker's actions run. A storage record is kept only for a repository
+    # an organization owns, so none is asked for.
+    attest:
+        name: Sign the image's provenance
+        needs: image
+        if: needs.image.outputs.pushes == 'true'
+        runs-on: ubuntu-26.04
+        timeout-minutes: 10
+        permissions:
+            contents: read
+            packages: write
+            id-token: write
+            attestations: write
+        steps:
+            # With the docker command itself, so no action from outside GitHub runs here.
+            - name: Sign in to the registry
+              env:
+                  TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              run: printf '%s' "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+            - name: Sign the image's provenance
+              uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+              with:
+                  subject-name: ${{ needs.image.outputs.name }}
+                  subject-digest: ${{ needs.image.outputs.digest }}
+                  push-to-registry: true
+                  create-storage-record: false
+
     # The scans, in a job that can only read packages, so no third-party action runs where the
     # registry can be written. On main it reads the image the job above pushed, by digest, so what
     # the publish job tags is what was scanned. On a pull request it reads the file the job above
@@ -462,7 +494,8 @@ jobs:
     # digest the image job pushed and scanned.
     publish:
         name: Publish the scanned image
-        needs: [verify, demo, image, scan]
+        # The signed provenance first, so no image is tagged without it.
+        needs: [verify, demo, image, attest, scan]
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         runs-on: ubuntu-26.04
         timeout-minutes: 10
