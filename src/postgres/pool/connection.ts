@@ -41,12 +41,14 @@ export interface ConnectionPool extends Queryable {
  * Postgres's own errors are told apart by what they carry: a severity and a
  * SQLSTATE code, which every error the server reports has and no socket or
  * timeout error does. Checking the shape rather than the driver's error class
- * keeps this true for any driver, including the one the demo uses.
+ * keeps this true for any driver, including the one the demo uses. Only an
+ * error of severity ERROR leaves the session open. FATAL and PANIC are what the
+ * server reports as it closes the session, so that connection is destroyed.
  */
 export const reusableAfter = (error: unknown): boolean =>
     typeof error === 'object' &&
     error !== null &&
-    typeof (error as { severity?: unknown }).severity === 'string' &&
+    (error as { severity?: unknown }).severity === 'ERROR' &&
     typeof (error as { code?: unknown }).code === 'string';
 
 /**
@@ -55,9 +57,17 @@ export const reusableAfter = (error: unknown): boolean =>
  * Returns the failure that decides whether the connection survives, which is
  * the rollback's own failure when there was one, since a rollback that timed
  * out leaves the connection exactly as unusable as the query that preceded it.
+ *
+ * `ended` says the failure came from the statement that ends the transaction.
+ * A commit the database refuses has already rolled the transaction back, so a
+ * rollback after it would find none open and draw a warning, and is not sent.
  */
-export const rollBackAfter = async (client: Connection, failure: unknown): Promise<unknown> => {
-    if (!reusableAfter(failure)) return failure;
+export const rollBackAfter = async (
+    client: Connection,
+    failure: unknown,
+    ended = false
+): Promise<unknown> => {
+    if (ended || !reusableAfter(failure)) return failure;
     try {
         await client.query('rollback');
         return failure;
@@ -121,14 +131,16 @@ export const withTenant = async <T>(
 ): Promise<T> => {
     const client = await pool.connect();
     let failure: unknown;
+    let ending = false;
     try {
         await client.query(`begin isolation level ${isolation}`);
         await client.query('select set_config($1, $2, true)', ['app.merchant_id', merchantId]);
         const result = await work(client);
+        ending = true;
         await client.query('commit');
         return result;
     } catch (error) {
-        failure = await rollBackAfter(client, error);
+        failure = await rollBackAfter(client, error, ending);
         throw error;
     } finally {
         releaseAfter(client, failure);
