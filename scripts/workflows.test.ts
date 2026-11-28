@@ -189,16 +189,17 @@ const operandAt = (words: readonly string[], from: number): number => {
 
 /**
  * Whether npx or `npm exec`, by its own options before the tool, may fetch what it runs: the last of
- * `--no`, `--yes` and `-y` deciding, and `--no-install` for npx alone, since `npm exec` ignores it,
- * and fetching when none is given.
+ * `--no`, `--yes` and `-y` deciding, with `--yes=false` read as `--no` and `--yes=true` as `--yes`,
+ * and `--no-install` for npx alone, since `npm exec` ignores it, and fetching when none is given.
  */
 const mayFetch = (words: readonly string[], from: number, npx: boolean): boolean => {
     let fetches = true;
     for (let at = from; at < words.length; at += 1) {
         const word = words[at] ?? '';
         if (word === '--' || !word.startsWith('-')) break;
-        if ((npx && word === '--no-install') || word === '--no') fetches = false;
-        else if (word === '--yes' || word === '-y') fetches = true;
+        if ((npx && word === '--no-install') || word === '--no' || word === '--yes=false')
+            fetches = false;
+        else if (word === '--yes' || word === '-y' || word === '--yes=true') fetches = true;
         else if (VALUED.has(word)) at += 1;
     }
     return fetches;
@@ -712,12 +713,12 @@ describe('the git hooks', () => {
     it('run npx, npm exec and npm x only on what is installed, so a hook in a checkout without dependencies fetches nothing', () => {
         expect(hooks.size).toBeGreaterThan(0);
         const fetching = [...hooks].flatMap(([path, text]) =>
-            text.split('\n').flatMap((line) => fetchingRuns(line).map(() => `${path}: ${line}`))
+            joinedLines(text).flatMap((line) => fetchingRuns(line).map(() => `${path}: ${line}`))
         );
         expect(fetching).toEqual([]);
     });
 
-    it('find every call that could fetch, however many share a line', () => {
+    it('flag each line where any call could fetch, the last flag deciding', () => {
         expect(fetchingRuns('npx --no-install lint-staged')).toEqual([]);
         expect(fetchingRuns('npx --no-install a && npx b')).toHaveLength(1);
         expect(fetchingRuns('npm exec foo')).toHaveLength(1);
@@ -727,6 +728,9 @@ describe('the git hooks', () => {
         // The last of the flags decides, as npm reads them.
         expect(fetchingRuns('npm exec --no -y foo')).toHaveLength(1);
         expect(fetchingRuns('npx --no-install -y tool')).toHaveLength(1);
+        expect(fetchingRuns('npx --no-install --yes=true tool')).toHaveLength(1);
+        expect(fetchingRuns('npx --yes=false lint-staged')).toEqual([]);
+        expect(fetchingRuns('npm exec --no --yes=true foo')).toHaveLength(1);
         // npm exec ignores --no-install, which only npx reads.
         expect(fetchingRuns('npm exec --no-install -- foo')).toHaveLength(1);
     });
@@ -754,7 +758,7 @@ describe('the installs and fetches', () => {
         ).toBeGreaterThan(0);
     });
 
-    it('fetch nothing to run: npx only with --no-install, npm exec and npm x only with --no, and no npm init or create', () => {
+    it('fetch nothing to run: npx only with --no-install or --no, npm exec and npm x only with --no, and no npm init or create', () => {
         expect(fetchesToRun(lines)).toEqual([]);
     });
 
