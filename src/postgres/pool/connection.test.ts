@@ -1,7 +1,7 @@
 import pg from 'pg';
 import { describe, expect, it } from 'vitest';
 
-import { reusableAfter } from './connection.js';
+import { type Connection, type ConnectionPool, reusableAfter, withTenant } from './connection.js';
 
 /*
  * Whether a connection survives an error is decided by the error's shape
@@ -29,5 +29,52 @@ describe('reusableAfter', () => {
     it('discards it after anything that is not an error at all', () => {
         expect(reusableAfter(undefined)).toBe(false);
         expect(reusableAfter('failed')).toBe(false);
+    });
+});
+
+/** A pool of one connection that records each statement and fails the one named. */
+const recordingPool = (failing: string, failure: Error) => {
+    const statements: string[] = [];
+    const released: (boolean | undefined)[] = [];
+    const client: Connection = {
+        query: <R>(text: string) => {
+            statements.push(text);
+            if (text === failing) return Promise.reject(failure);
+            return Promise.resolve({ rows: [] as R[], rowCount: 0 });
+        },
+        release: (destroy?: boolean) => {
+            released.push(destroy);
+        },
+    };
+    const pool: ConnectionPool = {
+        connect: () => Promise.resolve(client),
+        query: (text, values) => client.query(text, values),
+    };
+    return { pool, statements, released };
+};
+
+const serializationFailure = () =>
+    Object.assign(new pg.DatabaseError('could not serialize access', 0, 'error'), {
+        severity: 'ERROR',
+        code: '40001',
+    });
+
+describe('withTenant', () => {
+    it('sends no rollback after a commit that failed, and keeps the connection', async () => {
+        const { pool, statements, released } = recordingPool('commit', serializationFailure());
+        await expect(withTenant(pool, 'm', () => Promise.resolve('read'))).rejects.toMatchObject({
+            code: '40001',
+        });
+        expect(statements.at(-1)).toBe('commit');
+        expect(released).toEqual([false]);
+    });
+
+    it('rolls back after the work fails inside the transaction', async () => {
+        const { pool, statements, released } = recordingPool('select 1', serializationFailure());
+        await expect(
+            withTenant(pool, 'm', (client) => client.query('select 1'))
+        ).rejects.toMatchObject({ code: '40001' });
+        expect(statements.at(-1)).toBe('rollback');
+        expect(released).toEqual([false]);
     });
 });

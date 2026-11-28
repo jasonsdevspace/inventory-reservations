@@ -1,5 +1,5 @@
 import type pg from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { OversellPolicy } from '../../domain/types.js';
 import { hashRequest } from '../idempotency/fingerprint.js';
@@ -28,6 +28,8 @@ const merchantId = 'test-merchant';
 const strict: OversellPolicy = { kind: 'strict' };
 let owner: pg.Pool;
 let pool: pg.Pool;
+// The SQLSTATE of each notice the server sends the store's connections, warnings among them.
+const notices: (string | undefined)[] = [];
 
 beforeAll(async () => {
     // Comfortably more than the racing tests open at once. A pool that runs
@@ -36,6 +38,9 @@ beforeAll(async () => {
     owner = createOwnerPool({ max: 5 });
     await prepareDatabase(owner);
     pool = createAppPool({ max: 30 });
+    pool.on('connect', (client) => {
+        client.on('notice', (notice) => notices.push(notice.code));
+    });
 });
 
 afterAll(async () => {
@@ -242,6 +247,13 @@ describe.each<Strategy>(['row_lock', 'serializable'])(
             await seedMerchant(owner, merchantId);
             await seedStock(owner, merchantId, sku, 1);
             await prewarmPool(pool, CONTENDERS);
+            notices.length = 0;
+        });
+
+        // A commit the server refuses has already ended its transaction, so a rollback sent after
+        // it would find none open and draw a warning, code 25P01, from the server.
+        afterEach(() => {
+            expect(notices.filter((code) => code === '25P01')).toEqual([]);
         });
 
         it(`admits one of ${CONTENDERS} simultaneous orders and refuses the rest`, async () => {
