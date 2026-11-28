@@ -202,13 +202,16 @@ jobs:
 
             # The build the browser tests and the audit ran against is the
             # one the deploy job publishes, so what was checked is what ships.
+            # It is kept as the Pages artifact here rather than in the deploy
+            # job, since the Pages deploy can look for an artifact its own job
+            # has only just finished before it is listed. Kept a week, so the
+            # deploy job can be run again alone after a failure.
             - name: Keep the build for the deploy
               if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
               with:
-                  name: demo-dist
                   path: demo/dist
-                  retention-days: 1
+                  retention-days: 7
 
     # The image the service ships as, built on every run from base images
     # pinned by digest. The image and the lockfiles are scanned after the
@@ -329,6 +332,9 @@ jobs:
             attestations: write
         steps:
             # With the docker command itself, so no action from outside GitHub runs here.
+            # Docker keeps the token in ~/.docker/config.json in plain text and warns so.
+            # That is expected: the provenance step reads the credential from that file,
+            # which a credential helper would hide from it, and the token ends with the job.
             - name: Sign in to the registry
               env:
                   TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -531,29 +537,15 @@ jobs:
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         runs-on: ubuntu-26.04
         timeout-minutes: 10
-        # A job's own permissions replace the workflow's, so the read the
-        # checkout needs is named here beside the two Pages needs.
         permissions:
-            contents: read
             pages: write
             id-token: write
         environment:
             name: github-pages
             url: ${{ steps.deployment.outputs.page_url }}
         steps:
-            - name: Fetch the build the demo job checked
-              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-              with:
-                  name: demo-dist
-                  path: demo/dist
-
             - name: Configure Pages
               uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-
-            - name: Upload the site
-              uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
-              with:
-                  path: demo/dist
 
             - name: Deploy to GitHub Pages
               id: deployment
