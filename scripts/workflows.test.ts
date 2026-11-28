@@ -576,37 +576,86 @@ const fetchingRuns = (line: string): string[] => [
 describe('the image and its release', () => {
     const ci = workflows.get('.github/workflows/ci.yml') ?? '';
     const release = workflows.get('.github/workflows/release.yml') ?? '';
-    /** The permissions a job grants itself, one per line, as `name: access`. */
-    const grantsOf = (body: string) =>
-        (/^ {8}permissions:\n((?: {12}.*\n)*)/m.exec(body)?.[1] ?? '')
+
+    /** The lines of a block of permissions, one grant each, as `name: access`. */
+    const linesOf = (block: string) =>
+        block
             .split('\n')
-            .map((line) => line.trim())
+            .map((line) => line.trim().replace(/\s*:\s*['"]?([\w-]+)['"]?$/, ': $1'))
             .filter(Boolean);
+
+    /**
+     * What a job is granted: its own permissions, as a block, a map on one line or `write-all`, or
+     * where it sets none, the workflow's own.
+     */
+    const grantsOf = (text: string, body: string) => {
+        const own = /^ {8}permissions:[ \t]*(.*)\n((?: {12}.*\n)*)/m.exec(body);
+        if (!own) {
+            const plain = withoutComments(text);
+            const top = /^permissions:[ \t]*(.*)\n((?: {4}.*\n)*)/m.exec(plain);
+            if (!top) return [];
+            return top[1]?.trim() ? [top[1].trim()] : linesOf(top[2] ?? '');
+        }
+        const inline = own[1]?.trim() ?? '';
+        if (inline.startsWith('{')) return linesOf(inline.slice(1, -1).replace(/,/g, '\n'));
+        return inline ? [inline] : linesOf(own[2] ?? '');
+    };
+
+    /** The jobs of a workflow granted `grant`, write-all among them. */
     const holding = (text: string, grant: string) =>
         jobsOf(text)
-            .filter(({ body }) => grantsOf(body).includes(grant))
+            .filter(({ body }) => {
+                const grants = grantsOf(text, body);
+                return grants.includes(grant) || grants.includes('write-all');
+            })
             .map(({ id }) => id);
 
-    it('attests the image CI pushes, by its digest, with a signed provenance kept in the registry', () => {
-        const image = jobsOf(ci).find(({ id }) => id === 'image')?.body ?? '';
-        const attest = stepsOf(image).find(({ text }) =>
+    it('reads a grant however a job writes its permissions, or takes them from the workflow', () => {
+        const workflow = (job: string) =>
+            ['permissions:', '    contents: read', 'jobs:', '    a:', job].join('\n');
+        expect(holding(workflow('        permissions: write-all'), 'packages: write')).toEqual([
+            'a',
+        ]);
+        expect(
+            holding(
+                workflow("        permissions: { contents: 'write', packages: read }"),
+                'contents: write'
+            )
+        ).toEqual(['a']);
+        expect(holding(workflow('        steps: []'), 'contents: read')).toEqual(['a']);
+        expect(
+            holding(
+                workflow('        permissions:\n            packages: "write"'),
+                'packages: write'
+            )
+        ).toEqual(['a']);
+    });
+
+    it('signs a provenance of the image CI pushes, by its digest, in a job that runs only GitHub actions', () => {
+        const attest = jobsOf(ci).find(({ id }) => id === 'attest')?.body ?? '';
+        expect(attest).toMatch(/^ {8}needs: image\s*$/m);
+        expect(attest).toMatch(/^ {8}if: needs\.image\.outputs\.pushes == 'true'\s*$/m);
+        const step = stepsOf(attest).find(({ text }) =>
             /uses: actions\/attest@[0-9a-f]{40}\b/.test(text)
         )?.text;
-        expect(attest).toBeDefined();
-        expect(attest).toMatch(/^\s+if: steps\.pushes\.outputs\.pushes == 'true'\s*$/m);
-        expect(attest).toMatch(/^\s+subject-name: \$\{\{ steps\.name\.outputs\.image \}\}\s*$/m);
-        expect(attest).toMatch(/^\s+subject-digest: \$\{\{ steps\.push\.outputs\.digest \}\}\s*$/m);
-        expect(attest).toMatch(/^\s+push-to-registry: true\s*$/m);
+        expect(step).toMatch(/^\s+subject-name: \$\{\{ needs\.image\.outputs\.name \}\}\s*$/m);
+        expect(step).toMatch(/^\s+subject-digest: \$\{\{ needs\.image\.outputs\.digest \}\}\s*$/m);
+        expect(step).toMatch(/^\s+push-to-registry: true\s*$/m);
         // A storage record is kept only for a repository an organization owns.
-        expect(attest).toMatch(/^\s+create-storage-record: false\s*$/m);
-        const steps = stepsOf(image).map(({ text }) => text);
-        expect(steps.findIndex((text) => text === attest)).toBeGreaterThan(
-            steps.findIndex((text) => /^\s+id: push\s*$/m.test(text))
-        );
-        expect(holding(ci, 'attestations: write')).toEqual(['image']);
-        expect(holding(ci, 'id-token: write').filter((id) => id !== 'deploy')).toEqual(['image']);
+        expect(step).toMatch(/^\s+create-storage-record: false\s*$/m);
+        expect(
+            [...attest.matchAll(/^\s*-?\s*uses:\s*['"]?([^\s'"#]+)/gm)]
+                .map((match) => match[1] ?? '')
+                .filter((ref) => !ref.startsWith('actions/'))
+        ).toEqual([]);
+        expect(holding(ci, 'attestations: write')).toEqual(['attest']);
+        expect(holding(ci, 'id-token: write').filter((id) => id !== 'deploy')).toEqual(['attest']);
         expect(holding(release, 'attestations: write')).toEqual([]);
         expect(holding(release, 'id-token: write')).toEqual([]);
+        // No image is tagged as passing without its signed provenance.
+        expect(jobsOf(ci).find(({ id }) => id === 'publish')?.body ?? '').toMatch(
+            /^ {8}needs: \[[^\]]*\battest\b[^\]]*\]\s*$/m
+        );
     });
 
     it('tags the image and writes the release on GitHub in jobs of their own, neither holding both writes', () => {
@@ -614,11 +663,13 @@ describe('the image and its release', () => {
         expect(holding(release, 'contents: write')).toEqual(['release']);
         const tag = jobsOf(release).find(({ id }) => id === 'tag')?.body ?? '';
         const github = jobsOf(release).find(({ id }) => id === 'release')?.body ?? '';
-        expect(grantsOf(tag)).toEqual(['contents: read', 'packages: write']);
-        expect(grantsOf(github)).toEqual(['contents: write']);
+        expect(grantsOf(release, tag)).toEqual(['contents: read', 'packages: write']);
+        expect(grantsOf(release, github)).toEqual(['contents: write']);
         expect(tag).toMatch(
             /docker buildx imagetools create --tag "\$IMAGE:\$VERSION" "\$IMAGE@\$DIGEST"/
         );
+        // A run started again writes the artifact afresh.
+        expect(tag).toMatch(/^\s+overwrite: true\s*$/m);
         expect(github).toMatch(/^ {8}needs: \[agree, tag\]\s*$/m);
         expect(github).toMatch(/gh release create "\$TAG"/);
         expect(github).not.toMatch(/docker|packages/);

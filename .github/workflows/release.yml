@@ -165,14 +165,18 @@ jobs:
                       exit 1
                   fi
 
-            # Handed to the job that writes the release, which cannot read the registry.
+            # Handed to the job that writes the release, which cannot read the registry. A run
+            # started again from the top writes it afresh, and it is kept as long as an artifact
+            # can be, so the release job alone can be run again later. Past that, the whole run is
+            # started again.
             - name: Keep the bill of materials for the release
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: sbom
                   path: sbom.spdx.json
                   if-no-files-found: error
-                  retention-days: 7
+                  overwrite: true
+                  retention-days: 90
 
     # The release on GitHub, in a job that can write the repository and nothing else.
     release:

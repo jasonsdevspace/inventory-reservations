@@ -77,8 +77,8 @@ so when the warehouse count disagrees there is nothing to compare it with.
   runs as a role that cannot delete anything.
 - It ships as a distroless container with health and readiness probes, scheduled jobs that run from
   the same image, and logs that never contain keys. The image is built from base images pinned by
-  digest, scanned before it is published, and published with its bill of materials and a signed
-  build provenance.
+  digest, scanned before it is published, and published with its bill of materials and a build
+  provenance GitHub signs.
 
 ## The gotchas, and the test behind each
 
@@ -411,12 +411,12 @@ cover Debian's OpenSSL in the runtime image, which nothing loads, because Node c
 <summary>How the image is published and released</summary>
 
 A bill of materials is kept with every run. On main the image is pushed with its bill of materials
-and a build provenance attestation attached, and that provenance is signed through Sigstore with the
-workflow's own identity and kept in the registry beside the image, where `gh attestation verify`
-checks it, and that pushed image is the one scanned, in a job of its own that can only read
-packages, so the scanner never holds a token that can write to the registry. Once every check has
-passed it is tagged at `ghcr.io/jasonsdevspace/inventory-reservations`, so what is published is
-exactly what was scanned.
+and BuildKit's build provenance attached, and a job of its own adds a provenance GitHub writes and
+signs through Sigstore with the workflow's own identity, which `gh attestation verify` checks, and
+that pushed image is the one scanned, in a job of its own that can only read packages, so the
+scanner never holds a token that can write to the registry. Once every check has passed it is tagged
+at `ghcr.io/jasonsdevspace/inventory-reservations`, so what is published is exactly what was
+scanned.
 
 Pushing a version tag such as `v0.5.0` releases that version. The release workflow checks the tag
 against `package.json` and [the changelog](CHANGELOG.md), and finds the image CI published for that
