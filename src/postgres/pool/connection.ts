@@ -41,12 +41,14 @@ export interface ConnectionPool extends Queryable {
  * Postgres's own errors are told apart by what they carry: a severity and a
  * SQLSTATE code, which every error the server reports has and no socket or
  * timeout error does. Checking the shape rather than the driver's error class
- * keeps this true for any driver, including the one the demo uses.
+ * keeps this true for any driver, including the one the demo uses. Only an
+ * error of severity ERROR leaves the session open. FATAL and PANIC are what the
+ * server reports as it closes the session, so that connection is destroyed.
  */
 export const reusableAfter = (error: unknown): boolean =>
     typeof error === 'object' &&
     error !== null &&
-    typeof (error as { severity?: unknown }).severity === 'string' &&
+    (error as { severity?: unknown }).severity === 'ERROR' &&
     typeof (error as { code?: unknown }).code === 'string';
 
 /**

@@ -448,6 +448,7 @@ const runAttempt = async (
         if (!stock) {
             // Rolled back rather than committed, so a key claimed above is
             // released and a retry once the SKU exists is evaluated afresh.
+            ending = true;
             await client.query('rollback');
             return { done: true, outcome: { kind: 'unknown_sku', sku: command.sku } };
         }
