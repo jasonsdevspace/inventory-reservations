@@ -104,9 +104,12 @@ services:
         # The test suite starts issuing queries the moment compose returns, so
         # readiness has to be real rather than assumed from the container being
         # up. pg_isready reports when the server will actually accept
-        # connections.
+        # connections. It asks over TCP, since the image's first server, the
+        # one that runs the init scripts, answers only on its socket, so the
+        # check passes once the test database exists and the real server
+        # listens.
         healthcheck:
-            test: ['CMD-SHELL', 'pg_isready -U reservations -d reservations']
+            test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U reservations -d reservations']
             interval: 2s
             timeout: 3s
             retries: 15
