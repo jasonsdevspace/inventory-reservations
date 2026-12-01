@@ -115,7 +115,7 @@ updates:
           - dependency-name: node
             update-types: ['version-update:semver-major']
 
-    # The database docker-compose.yml runs, pinned by digest, which CI's service image is held to.
+    # The database docker-compose.yml runs, pinned by digest, which CI starts too.
     # Weekly with a week's wait, as the base images above, since it gets no security updates either.
     - package-ecosystem: docker-compose
       directory: /

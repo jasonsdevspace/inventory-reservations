@@ -224,14 +224,21 @@ describe('the workflows', () => {
         ).toContain('c some/action');
     });
 
-    it('run the tests against the database image docker-compose.yml pins', () => {
-        const pinned = /^\s*image: (postgres:\S+@sha256:[0-9a-f]{64})\s*$/m;
-        const compose = pinned.exec(
-            readFileSync(new URL('../docker-compose.yml', import.meta.url), 'utf8')
-        )?.[1];
-        const ci = pinned.exec(workflows.get('.github/workflows/ci.yml') ?? '')?.[1];
-        expect(compose).toBeDefined();
-        expect(ci).toBe(compose);
+    it('run the tests against the database docker-compose.yml defines, its image pinned there alone', () => {
+        const compose = readFileSync(new URL('../docker-compose.yml', import.meta.url), 'utf8');
+        // The service CI starts, from its name to the next service at the same depth.
+        const postgres = /^ {4}postgres:\n(?:(?: {5,}.*)?\n)*/m.exec(compose)?.[0] ?? '';
+        expect(postgres).toMatch(/^ {8}image: postgres:\S+@sha256:[0-9a-f]{64}\s*$/m);
+        // CI starts compose's own database, so an update Dependabot makes there is the one CI
+        // runs, and no second copy of the image, in a service container or anywhere else, can
+        // fall behind it.
+        for (const [path, text] of workflows) {
+            expect(text, path).not.toMatch(/^\s*services:/m);
+            expect(text, path).not.toMatch(/\bpostgres:\d/);
+        }
+        expect(workflows.get('.github/workflows/ci.yml')).toMatch(
+            /^\s*run: docker compose up --detach --wait postgres\s*$/m
+        );
     });
 
     it('read a step the way GitHub does, whatever the step looks like', () => {
