@@ -24,26 +24,6 @@ jobs:
         runs-on: ubuntu-26.04
         timeout-minutes: 15
 
-        # The integration tests talk to a real Postgres, because the behavior
-        # under test belongs to the database: row locking, isolation levels and
-        # serialization failures. The health check matters, since the suite
-        # starts querying as soon as the job does.
-        services:
-            postgres:
-                # The same image docker-compose.yml pins, which Dependabot raises, held to it by a test.
-                image: postgres:18-alpine@sha256:123b17998ccaf47e53b502e8c6a1e79afd8f579c6f3eec83c563da026f957395
-                env:
-                    POSTGRES_USER: reservations
-                    POSTGRES_PASSWORD: reservations
-                    POSTGRES_DB: reservations
-                ports:
-                    - 5432:5432
-                options: >-
-                    --health-cmd "pg_isready -U reservations -d reservations"
-                    --health-interval 2s
-                    --health-timeout 3s
-                    --health-retries 15
-
         env:
             DATABASE_URL: postgres://reservations:reservations@localhost:5432/reservations_test
             APP_DATABASE_URL: postgres://reservations_app:reservations_app@localhost:5432/reservations_test
@@ -63,11 +43,15 @@ jobs:
                       package-lock.json
                       demo/package-lock.json
 
-            # Service containers cannot run an init script, so the database
-            # the suite uses is created here instead. Locally the same thing
-            # happens through docker/init-test-db.sql.
-            - name: Create the test database
-              run: PGPASSWORD=reservations createdb -h localhost -U reservations reservations_test
+            # The integration tests talk to a real Postgres, because the behavior
+            # under test belongs to the database: row locking, isolation levels and
+            # serialization failures. CI starts the database docker-compose.yml
+            # defines, so the image Dependabot raises there is the one the tests
+            # run on, and its init script creates the test database as it does
+            # locally. --wait returns once the health check passes, since the
+            # suite starts querying as soon as it runs.
+            - name: Start the database
+              run: docker compose up --detach --wait postgres
 
             - name: Install dependencies
               run: npm ci --ignore-scripts
