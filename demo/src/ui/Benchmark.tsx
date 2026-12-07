@@ -40,14 +40,11 @@ const pick = (shape: string, measure: (s: Scenario) => number): Series[] =>
     }));
 
 export const Benchmark = () => (
-    <section
-        className="benchmark card"
-        id="benchmark"
-        tabIndex={-1}
-        aria-labelledby="benchmark-title"
-    >
-        <h2 id="benchmark-title">What each protection costs</h2>
-        <p className="hint">
+    <section className="dk-panel" id="benchmark" tabIndex={-1} aria-labelledby="benchmark-title">
+        <h2 className="dk-panel-title" id="benchmark-title">
+            What each protection costs
+        </h2>
+        <p className="dk-note">
             Both strategies sell the last unit exactly once. They differ in what that costs as more
             buyers arrive together. Measured with <code>npm run bench</code> against real Postgres
             on {results.environment.cpu}, so the shapes carry over to other machines and the
@@ -78,7 +75,7 @@ export const Benchmark = () => (
             />
         </div>
 
-        <ul className="findings">
+        <ul>
             <li>
                 <b>Row lock holds steady on a hot product.</b> Orders wait in line, so latency grows
                 with the queue, but throughput stays flat and no order is refused.
@@ -94,18 +91,33 @@ export const Benchmark = () => (
         </ul>
 
         <details>
-            <summary>Show the numbers</summary>
-            <div className="table">
-                <table>
+            <summary id="benchmark-numbers">Show the numbers</summary>
+            <div
+                className="dk-table-scroll"
+                role="region"
+                aria-labelledby="benchmark-numbers"
+                tabIndex={0}
+            >
+                <table className="dk-table" aria-labelledby="benchmark-numbers">
                     <thead>
                         <tr>
                             <th scope="col">Scenario</th>
                             <th scope="col">Strategy</th>
-                            <th scope="col">Buyers</th>
-                            <th scope="col">Orders/s</th>
-                            <th scope="col">p99 ms</th>
-                            <th scope="col">Retries</th>
-                            <th scope="col">Gave up</th>
+                            <th scope="col" className="dk-table-number">
+                                Buyers
+                            </th>
+                            <th scope="col" className="dk-table-number">
+                                Orders a second
+                            </th>
+                            <th scope="col" className="dk-table-number">
+                                Slowest 1%, ms
+                            </th>
+                            <th scope="col" className="dk-table-number">
+                                Retries
+                            </th>
+                            <th scope="col" className="dk-table-number">
+                                Gave up
+                            </th>
                         </tr>
                     </thead>
                     <tbody>
@@ -115,11 +127,11 @@ export const Benchmark = () => (
                                     {s.shape === 'one_sku' ? 'Hot product' : 'Different products'}
                                 </td>
                                 <td>{s.strategy === 'row_lock' ? 'Row lock' : 'Serializable'}</td>
-                                <td>{s.concurrency}</td>
-                                <td>{s.throughput}</td>
-                                <td>{s.latency.p99}</td>
-                                <td>{s.retries}</td>
-                                <td>{s.gaveUp}</td>
+                                <td className="dk-table-number">{s.concurrency}</td>
+                                <td className="dk-table-number">{s.throughput}</td>
+                                <td className="dk-table-number">{s.latency.p99}</td>
+                                <td className="dk-table-number">{s.retries}</td>
+                                <td className="dk-table-number">{s.gaveUp}</td>
                             </tr>
                         ))}
                     </tbody>
@@ -127,7 +139,7 @@ export const Benchmark = () => (
             </div>
         </details>
 
-        <p className="hint footnote">
+        <p className="dk-note">
             The full method is in the{' '}
             <a href={`${REPO_URL}/blob/main/docs/benchmarks/results.md`}>benchmark report</a>, and
             the choice it supports is argued in{' '}

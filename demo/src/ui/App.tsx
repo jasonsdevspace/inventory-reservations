@@ -1,9 +1,10 @@
+import { Callout, SkipLink } from '@jasonsdevspace/design-kit/react';
 import { useEffect, useRef, useState } from 'react';
 
 import { bootDemoDatabase, type DemoDatabase } from '../db/boot.js';
 import { Benchmark } from './Benchmark.js';
 import { Demo } from './Demo.js';
-import { ABOUT_URL, DemoFooter, PortfolioStrip, REPO_URL } from './Portfolio.js';
+import { ABOUT_URL, Footer, REPO_URL, Strip } from './Portfolio.js';
 import { Race } from './Race.js';
 
 type Boot =
@@ -89,50 +90,56 @@ export const App = () => {
 
     return (
         <>
-            <a className="skip" href="#main-content">
-                Skip to content
-            </a>
-            <PortfolioStrip />
-            <main id="main-content" tabIndex={-1}>
-                <header className="intro">
-                    <h1>inventory-reservations</h1>
-                    <p className="lede">
-                        An inventory ledger that keeps two customers from buying the last unit.
-                        Stock is an append-only history rather than a number that gets changed, and
-                        the moment two orders arrive together is handled by the database, not by
-                        hope.
-                    </p>
-                    <p className="links">
-                        <a href={`${REPO_URL}/tree/main/docs/decisions`}>Decision records</a>
-                        <a href={`${REPO_URL}/blob/main/docs/benchmarks/results.md`}>Benchmark</a>
-                    </p>
-                </header>
+            <SkipLink />
+            <Strip />
+            <main id="main-content" tabIndex={-1} className="dk-page">
+                <h1>inventory-reservations</h1>
+                <p className="dk-lead">
+                    An inventory ledger that keeps two customers from buying the last unit. Stock is
+                    an append-only history rather than a number that gets changed, and the moment
+                    two orders arrive together is handled by the database, not by hope.
+                </p>
+                <ul className="dk-pills" role="list">
+                    <li>
+                        <a className="dk-pill" href={`${REPO_URL}/tree/main/docs/decisions`}>
+                            Decision records
+                        </a>
+                    </li>
+                    <li>
+                        <a
+                            className="dk-pill"
+                            href={`${REPO_URL}/blob/main/docs/benchmarks/results.md`}
+                        >
+                            Benchmark
+                        </a>
+                    </li>
+                </ul>
 
                 <Race />
 
                 {boot.state === 'ready' ? (
                     <Demo demo={boot.demo} />
                 ) : (
-                    <section className="card boot" id="live" tabIndex={-1} aria-live="polite">
-                        <h2>Run the service</h2>
+                    <section className="dk-panel" id="live" tabIndex={-1}>
+                        <h2 className="dk-panel-title">Run the service</h2>
                         {boot.state === 'starting' ? (
-                            <p className="hint">
+                            <p className="dk-note">
                                 Starting Postgres in your browser and applying the service's schema.
                                 This downloads about 5 MB the first time. While it starts,{' '}
                                 <a href={ABOUT_URL}>read how it works</a>.
                             </p>
-                        ) : (
-                            <p role="alert">
-                                Postgres could not start in this browser: {boot.message}. "Two
-                                buyers, one unit" and "What each protection costs" still work.
-                            </p>
-                        )}
+                        ) : null}
+                        <Callout tone="danger" live="alert">
+                            {boot.state === 'failed'
+                                ? `Postgres could not start in this browser: ${boot.message}. "Two buyers, one unit" and "What each protection costs" still work.`
+                                : null}
+                        </Callout>
                     </section>
                 )}
 
                 <Benchmark />
             </main>
-            <DemoFooter />
+            <Footer />
         </>
     );
 };

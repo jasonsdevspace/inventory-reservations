@@ -43,7 +43,7 @@ test('arrives on the page, says whose demo it is, and has no audit findings', as
     await visit(page);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('inventory-reservations');
     const strip = page.getByRole('navigation', { name: 'Portfolio' });
-    await expect(strip.getByRole('link', { name: 'A demo by Jason Poteet' })).toBeVisible();
+    await expect(strip.getByRole('link', { name: 'Jason Poteet' })).toBeVisible();
     await expect(strip.getByRole('link', { name: 'How it works' })).toBeVisible();
     await expect(strip.getByRole('link', { name: 'Source on GitHub' })).toBeVisible();
     await ready(page);
@@ -61,12 +61,12 @@ const stripLayout = async (page: Page) => {
     const links = await Promise.all(
         (await strip.getByRole('link').all()).map((link, i) => box(link, `link ${String(i + 1)}`))
     );
-    const row = await box(strip.locator('.portfolio-row'), "the strip's row");
+    const title = await box(page.getByRole('heading', { level: 1 }), "the page's title");
     const first = links[0];
     if (!first) throw new Error('expected the strip to have links');
     return {
-        height: Math.round((await box(strip, 'the strip')).height),
-        startsAtRow: Math.round(first.x - row.x),
+        height: Math.round((await box(page.locator('.dk-strip'), 'the strip')).height),
+        startsAtTitle: Math.round(first.x - title.x),
         inset: Math.round(first.x),
         starts: links.map((link) => Math.round(link.x)),
         tops: links.map((link) => Math.round(link.y)),
@@ -86,10 +86,11 @@ test('draws the strip on a wide screen as every demo does, its links together on
     test.skip(isMobile, 'the phone project checks the phone');
     await page.setViewportSize({ width: 1280, height: 800 });
     await visit(page);
-    // The row's own inset, then the links side by side, one row tall over the rule below it.
+    // The links start on the page's column, where its title does, side by side, one row tall over
+    // the rule below it.
     expect(await stripLayout(page)).toMatchObject({
         height: 41,
-        startsAtRow: 16,
+        startsAtTitle: 0,
         tops: [0, 0, 0],
         gaps: [24, 24],
     });
@@ -147,13 +148,12 @@ test('places an order for Acme, switches to Globex, and still has no audit findi
 }) => {
     await visit(page);
     const live = await ready(page);
-    await expect(live.getByRole('button', { name: 'Acme Supply Co' })).toHaveAttribute(
-        'aria-pressed',
-        'true'
-    );
+    const merchant = (name: string) =>
+        live.getByRole('radiogroup', { name: 'Merchant' }).getByRole('radio', { name });
+    await expect(merchant('Acme Supply Co')).toBeChecked();
     const product = (name: RegExp) =>
-        live.getByRole('region', { name: 'Products' }).getByRole('button', { name });
-    await expect(product(/^DEMO-1 5 available of 5$/)).toHaveAttribute('aria-pressed', 'true');
+        live.getByRole('radiogroup', { name: 'Product' }).getByRole('radio', { name });
+    await expect(product(/^DEMO-1 5 available of 5$/)).toBeChecked();
     await expect(product(/^DEMO-COMMITTED 7 available of 10$/)).toBeVisible();
 
     // Acme's DEMO-1 starts with an empty ledger: the header row and nothing else.
@@ -172,18 +172,15 @@ test('places an order for Acme, switches to Globex, and still has no audit findi
     await expect(live.getByText('order-1 has 1 reserved')).toBeVisible();
 
     // The other merchant has its own DEMO-1, with its own stock and ledger.
-    await live.getByRole('button', { name: 'Globex Corporation' }).click();
-    await expect(live.getByRole('button', { name: 'Globex Corporation' })).toHaveAttribute(
-        'aria-pressed',
-        'true'
-    );
-    await expect(product(/^DEMO-1 11 available of 11$/)).toHaveAttribute('aria-pressed', 'true');
+    await merchant('Globex Corporation').check();
+    await expect(merchant('Globex Corporation')).toBeChecked();
+    await expect(product(/^DEMO-1 11 available of 11$/)).toBeChecked();
     await expect(product(/^DEMO-COMMITTED/)).toHaveCount(0);
     await expect(ledger.getByRole('row')).toHaveCount(1);
     await audit(page);
 
     // Back at Acme, the order is still on the ledger.
-    await live.getByRole('button', { name: 'Acme Supply Co' }).click();
+    await merchant('Acme Supply Co').check();
     await expect(product(/^DEMO-1 4 available of 5$/)).toBeVisible();
     await expect(ledger.getByRole('row', { name: /order-1/ })).toBeVisible();
 });

@@ -38,7 +38,7 @@ test('the demo and the explainer run within their policy', async ({ page }) => {
         timeout: 60_000,
     });
     await live.getByRole('button', { name: 'Place an order' }).click();
-    await expect(live.getByText(/^Order order-1 for 1/)).toBeVisible();
+    await expect(live.getByText(/^Success: Order order-1 for 1/)).toBeVisible();
 
     await page.goto('./about/');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
