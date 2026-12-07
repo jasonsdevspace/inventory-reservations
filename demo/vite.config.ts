@@ -1,11 +1,12 @@
 /// <reference types="vitest/config" />
 import { fileURLToPath } from 'node:url';
 
+import { browserFloor, themeScriptPlugin } from '@jasonsdevspace/design-kit/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
 import { failOnWarning } from './src/build-logs.js';
-import { themeScript } from './src/theme-plugin.js';
+import { pagePolicy } from './src/page-policy.js';
 
 /*
  * The demo imports the service's own modules from ../src rather than copies
@@ -30,14 +31,20 @@ import { themeScript } from './src/theme-plugin.js';
  * a reader to skip the output. The limit, in minified kB, sits above the
  * chunk as it is, and the Lighthouse audit in CI holds the page's script to
  * 250 KB gzipped.
+ *
+ * The design kit's plugin puts its pre-paint theme script into each page, and page-policy.ts
+ * names it in the page's policy by the hash the kit gives for it. The build aims at the kit's
+ * browser floor, for the script and the sheets alike, so the minifier leaves each light-dark() in
+ * the kit's colors and the demo's palette as it is, which picks by the scheme of the element that
+ * draws it. A lower target would rewrite each into switches set on the root.
  */
 export default defineConfig({
     base: process.env.DEMO_BASE ?? '/',
-    plugins: [react(), themeScript()],
+    plugins: [react(), themeScriptPlugin(), pagePolicy()],
     server: { fs: { allow: ['..'] } },
     optimizeDeps: { exclude: ['@electric-sql/pglite'] },
     build: {
-        target: 'es2023',
+        target: browserFloor(),
         chunkSizeWarningLimit: 1024,
         rolldownOptions: {
             onLog: failOnWarning,

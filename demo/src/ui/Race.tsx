@@ -1,3 +1,4 @@
+import { Button, Callout } from '@jasonsdevspace/design-kit/react';
 import { useState } from 'react';
 
 import { REPO_URL } from './Portfolio.js';
@@ -56,27 +57,30 @@ export const Race = () => {
     if (!step) return null;
 
     return (
-        <section className="race card" id="race" tabIndex={-1} aria-labelledby="race-title">
-            <h2 id="race-title">Two buyers, one unit</h2>
-            <p className="hint">
+        <section className="dk-panel" id="race" tabIndex={-1} aria-labelledby="race-title">
+            <h2 className="dk-panel-title" id="race-title">
+                Two buyers, one unit
+            </h2>
+            <p className="dk-note">
                 The whole service exists for this moment. Press a strategy and step through what
                 each buyer's transaction does. Every decision is made by the service's own code,
                 from exactly what that buyer read.
             </p>
 
-            <div className="tabs" role="group" aria-label="Concurrency strategy">
+            <div className="dk-actions" role="group" aria-label="Concurrency strategy">
                 {STRATEGIES.map((option) => (
-                    <button
+                    <Button
                         key={option.id}
-                        type="button"
-                        aria-pressed={option.id === strategy}
+                        pressed={option.id === strategy}
                         onClick={() => choose(option.id)}
                     >
                         {option.name}
-                    </button>
+                    </Button>
                 ))}
             </div>
-            <p className="hint">{STRATEGIES.find((option) => option.id === strategy)?.summary}</p>
+            <p className="dk-note">
+                {STRATEGIES.find((option) => option.id === strategy)?.summary}
+            </p>
 
             <div className="lanes">
                 {(['A', 'B'] as const satisfies readonly Buyer[]).map((buyer) => (
@@ -107,34 +111,39 @@ export const Race = () => {
             </div>
 
             <div className="step" aria-live="polite">
-                <p className="counter">
+                <p className="dk-note">
                     Step {index + 1} of {race.steps.length}, buyer {step.actor}
                 </p>
                 <p>{step.says}</p>
                 <pre>{step.sql}</pre>
             </div>
 
-            {finished && (
-                <p className={`verdict ${race.accepted > 1 ? 'refused' : 'ok'}`}>
-                    {race.accepted > 1
-                        ? `Oversold. ${race.accepted} orders were accepted for one unit, and available stock is now ${race.finalAvailable}.`
-                        : 'Sold exactly once. One order was accepted and the other buyer was told nothing is left.'}
-                </p>
-            )}
+            {finished &&
+                (race.accepted > 1 ? (
+                    <Callout tone="danger">
+                        Oversold. {race.accepted} orders were accepted for one unit, and available
+                        stock is now {race.finalAvailable}.
+                    </Callout>
+                ) : (
+                    <Callout tone="success">
+                        Sold exactly once. One order was accepted and the other buyer was told
+                        nothing is left.
+                    </Callout>
+                ))}
 
-            <div className="row">
-                <button type="button" disabled={index === 0} onClick={() => setIndex(index - 1)}>
+            <div className="dk-actions">
+                <Button off={index === 0} onClick={() => setIndex(index - 1)}>
                     Back
-                </button>
-                <button type="button" disabled={finished} onClick={() => setIndex(index + 1)}>
+                </Button>
+                <Button off={finished} onClick={() => setIndex(index + 1)}>
                     Next step
-                </button>
-                <button type="button" disabled={index === 0} onClick={() => setIndex(0)}>
+                </Button>
+                <Button off={index === 0} onClick={() => setIndex(0)}>
                     Start over
-                </button>
+                </Button>
             </div>
 
-            <p className="hint footnote">
+            <p className="dk-note">
                 Postgres in this page has a single connection, so this walks through the race rather
                 than running it. The real race runs against Postgres in the{' '}
                 <a href={`${REPO_URL}/blob/main/src/postgres/store/store.test.ts`}>test suite</a> on

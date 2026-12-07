@@ -16,20 +16,24 @@ export const Ledger = ({
     readonly entries: readonly LedgerEntry[];
     readonly now: Date;
 }) => (
-    <section className="ledger" aria-label="Ledger">
-        <h2>The ledger</h2>
-        <p className="hint">
+    <div className="dk-stack dk-stack-heading ledger">
+        <h3 id="ledger-title">The ledger</h3>
+        <p className="dk-note">
             Append only. Orders and holds add negative entries, and shipping, canceling or ending a
             hold adds the positive entry that closes them.
         </p>
-        <div className="table">
-            <table>
+        <div className="dk-table-scroll" role="region" aria-labelledby="ledger-title" tabIndex={0}>
+            <table className="dk-table" aria-labelledby="ledger-title">
                 <thead>
                     <tr>
-                        <th scope="col">#</th>
+                        <th scope="col" className="dk-table-number">
+                            Entry
+                        </th>
                         <th scope="col">Reason</th>
                         <th scope="col">For</th>
-                        <th scope="col">Quantity</th>
+                        <th scope="col" className="dk-table-number">
+                            Quantity
+                        </th>
                         <th scope="col">Note</th>
                     </tr>
                 </thead>
@@ -46,12 +50,14 @@ export const Ledger = ({
                                   : '';
                             return (
                                 <tr key={number} className={entry.reason}>
-                                    <td>{number}</td>
+                                    <td className="dk-table-number">{number}</td>
                                     <td>
                                         <code>{entry.reason}</code>
                                     </td>
                                     <td>{hold ? hold.holdId : entry.orderId}</td>
-                                    <td className={entry.quantity < 0 ? 'minus' : 'plus'}>
+                                    <td
+                                        className={`dk-table-number ${entry.quantity < 0 ? 'ledger-minus' : 'ledger-plus'}`}
+                                    >
                                         {entry.quantity > 0 ? `+${entry.quantity}` : entry.quantity}
                                     </td>
                                     <td>{note}</td>
@@ -61,5 +67,5 @@ export const Ledger = ({
                 </tbody>
             </table>
         </div>
-    </section>
+    </div>
 );

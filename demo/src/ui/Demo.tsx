@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+    Button,
+    Callout,
+    type CalloutTone,
+    ChoiceField,
+    InputField,
+} from '@jasonsdevspace/design-kit/react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import {
     activelyHeld,
@@ -212,87 +219,90 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
         );
     };
 
+    const shipOrCancel = (verb: 'Ship' | 'Cancel', orderId: string) => {
+        const line = { merchantId, sku, orderId, quantity: 1 };
+        void act(`${verb} 1 of ${orderId}`, () =>
+            verb === 'Ship' ? demo.store.shipOrder(line) : demo.store.cancelOrder(line)
+        );
+    };
+
     return (
-        <section className="live" id="live" tabIndex={-1} aria-label="Run the service">
-            <header className="live-intro">
+        <section id="live" tabIndex={-1} aria-label="Run the service">
+            <div className="dk-stack dk-stack-heading">
                 <h2>Run the service</h2>
-                <p className="hint">
+                <p className="dk-note">
                     This is the service's own store code, running against Postgres{' '}
                     {demo.postgresVersion} in this page, with the same schema, roles and row level
                     security as a deployment. Everything you do here is a real transaction.
                 </p>
-            </header>
+            </div>
 
-            <nav className="merchants" aria-label="Merchant">
-                {DEMO_MERCHANTS.map((merchant) => (
-                    <button
-                        key={merchant.id}
-                        type="button"
-                        aria-pressed={merchant.id === merchantId}
-                        onClick={() => setMerchantId(merchant.id)}
-                    >
-                        {merchant.name}
-                    </button>
-                ))}
-                <span className="hint">Each merchant sees only its own stock.</span>
-            </nav>
+            <ChoiceField
+                label="Merchant"
+                name="merchant"
+                hint="Each merchant sees only its own stock."
+                row
+                choices={DEMO_MERCHANTS.map((merchant) => ({
+                    value: merchant.id,
+                    label: merchant.name,
+                    checked: merchant.id === merchantId,
+                    onChange: () => setMerchantId(merchant.id),
+                }))}
+            />
 
-            <section className="products" aria-label="Products">
-                {skus.map((item) => {
+            <ChoiceField
+                label="Product"
+                name="product"
+                row
+                choices={skus.flatMap((item) => {
                     const inventory = inventories[item];
-                    if (!inventory) return null;
+                    if (!inventory) return [];
                     const salable = salableQuantity(
                         inventory.stock,
                         inventory.entries,
                         strict,
                         inventory.now
                     );
-                    return (
-                        <button
-                            key={item}
-                            type="button"
-                            className="product"
-                            aria-pressed={item === sku}
-                            onClick={() => setSku(item)}
-                        >
-                            <span className="sku">{item}</span>
-                            <span className="available">{salable}</span>
-                            <span className="label">available of {inventory.stock.physical}</span>
-                        </button>
-                    );
+                    return [
+                        {
+                            value: item,
+                            label: item,
+                            hint: `${salable} available of ${inventory.stock.physical}`,
+                            checked: item === sku,
+                            onChange: () => setSku(item),
+                        },
+                    ];
                 })}
-            </section>
+            />
 
             {current && (
-                <section className="panel" aria-label={`Working with ${sku}`}>
+                <section className="dk-panel" aria-label={`Working with ${sku}`}>
                     <Breakdown inventory={current} />
 
-                    <div className="actions">
-                        <label className="quantity">
-                            Quantity
-                            <input
-                                type="number"
-                                min={1}
-                                max={50}
-                                value={quantity}
-                                onChange={(event) =>
-                                    setQuantity(Math.max(1, Number(event.target.value) || 1))
-                                }
-                            />
-                        </label>
-                        <button type="button" disabled={busy} onClick={() => void placeOrder()}>
+                    <div className="quantity">
+                        <InputField
+                            label="Quantity"
+                            type="number"
+                            min={1}
+                            max={50}
+                            value={quantity}
+                            onChange={(event) =>
+                                setQuantity(Math.max(1, Number(event.target.value) || 1))
+                            }
+                        />
+                    </div>
+                    <div className="dk-actions">
+                        <Button off={busy} onClick={() => void placeOrder()}>
                             Place an order
-                        </button>
-                        <button
-                            type="button"
-                            disabled={busy || !lastPlacement.current}
+                        </Button>
+                        <Button
+                            off={busy || !lastPlacement.current}
                             onClick={() => void retryLast()}
                         >
                             Retry the last order
-                        </button>
-                        <button
-                            type="button"
-                            disabled={busy}
+                        </Button>
+                        <Button
+                            off={busy}
                             onClick={() => {
                                 const holdId = nextId('cart');
                                 void act(`Hold ${holdId} for ${quantity}`, () =>
@@ -310,48 +320,44 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                             }}
                         >
                             Hold for checkout
-                        </button>
+                        </Button>
                     </div>
 
                     {(orders.length > 0 || holds.length > 0) && (
-                        <ul className="open">
+                        <ul className="dk-rows" role="list" aria-label="Open orders and holds">
                             {orders.map((order) => (
                                 <li key={order.orderId}>
-                                    <span>
-                                        <b>{order.orderId}</b> has {order.outstanding} reserved
-                                    </span>
-                                    <button
-                                        type="button"
-                                        disabled={busy}
-                                        onClick={() =>
-                                            void act(`Ship 1 of ${order.orderId}`, () =>
-                                                demo.store.shipOrder({
-                                                    merchantId,
-                                                    sku,
-                                                    orderId: order.orderId,
-                                                    quantity: 1,
-                                                })
-                                            )
-                                        }
-                                    >
-                                        Ship 1
-                                    </button>
-                                    <button
-                                        type="button"
-                                        disabled={busy}
-                                        onClick={() =>
-                                            void act(`Cancel 1 of ${order.orderId}`, () =>
-                                                demo.store.cancelOrder({
-                                                    merchantId,
-                                                    sku,
-                                                    orderId: order.orderId,
-                                                    quantity: 1,
-                                                })
-                                            )
-                                        }
-                                    >
-                                        Cancel 1
-                                    </button>
+                                    <div className="dk-row">
+                                        <span className="dk-row-text">
+                                            <span className="dk-row-title">
+                                                {order.orderId} has {order.outstanding} reserved
+                                            </span>
+                                        </span>
+                                        <span className="dk-row-actions">
+                                            <Button
+                                                off={busy}
+                                                onClick={() => shipOrCancel('Ship', order.orderId)}
+                                            >
+                                                Ship 1
+                                                <span className="dk-visually-hidden">
+                                                    {' '}
+                                                    of {order.orderId}
+                                                </span>
+                                            </Button>
+                                            <Button
+                                                off={busy}
+                                                onClick={() =>
+                                                    shipOrCancel('Cancel', order.orderId)
+                                                }
+                                            >
+                                                Cancel 1
+                                                <span className="dk-visually-hidden">
+                                                    {' '}
+                                                    of {order.orderId}
+                                                </span>
+                                            </Button>
+                                        </span>
+                                    </div>
                                 </li>
                             ))}
                             {holds.map((state) => {
@@ -364,76 +370,95 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                                 );
                                 return (
                                     <li key={state.holdId}>
-                                        <span>
-                                            <b>{state.holdId}</b> holds {state.held},{' '}
-                                            {expired
-                                                ? 'expired and no longer counted'
-                                                : `expires in ${seconds}s`}
-                                        </span>
-                                        <button
-                                            type="button"
-                                            disabled={busy}
-                                            onClick={() => {
-                                                const orderId = nextId('order');
-                                                void act(
-                                                    `Convert ${state.holdId} into ${orderId}`,
-                                                    () =>
-                                                        demo.store.convertHold(
-                                                            {
-                                                                merchantId,
-                                                                sku,
-                                                                holdId: state.holdId,
-                                                                orderId,
-                                                            },
-                                                            strict
-                                                        )
-                                                );
-                                            }}
-                                        >
-                                            Pay and convert
-                                        </button>
-                                        {expired ? (
-                                            <button
-                                                type="button"
-                                                disabled={busy}
-                                                onClick={() =>
-                                                    void act('The cleanup job', async () =>
-                                                        demo.store.expireHolds({ merchantId, sku })
-                                                    )
-                                                }
-                                            >
-                                                Run the cleanup job
-                                            </button>
-                                        ) : (
-                                            <button
-                                                type="button"
-                                                disabled={busy}
-                                                onClick={() =>
-                                                    void act(`Release ${state.holdId}`, () =>
-                                                        demo.store.releaseHold(
-                                                            {
-                                                                merchantId,
-                                                                sku,
-                                                                holdId: state.holdId,
-                                                            },
-                                                            strict
-                                                        )
-                                                    )
-                                                }
-                                            >
-                                                Release
-                                            </button>
-                                        )}
+                                        <div className="dk-row">
+                                            <span className="dk-row-text">
+                                                <span className="dk-row-title">
+                                                    {state.holdId} holds {state.held}
+                                                </span>
+                                                <span className="dk-visually-hidden">, </span>
+                                                <span className="dk-row-detail">
+                                                    {expired
+                                                        ? 'Expired and no longer counted'
+                                                        : `Expires in ${seconds}s`}
+                                                </span>
+                                            </span>
+                                            <span className="dk-row-actions">
+                                                <Button
+                                                    off={busy}
+                                                    onClick={() => {
+                                                        const orderId = nextId('order');
+                                                        void act(
+                                                            `Convert ${state.holdId} into ${orderId}`,
+                                                            () =>
+                                                                demo.store.convertHold(
+                                                                    {
+                                                                        merchantId,
+                                                                        sku,
+                                                                        holdId: state.holdId,
+                                                                        orderId,
+                                                                    },
+                                                                    strict
+                                                                )
+                                                        );
+                                                    }}
+                                                >
+                                                    Pay and convert
+                                                    <span className="dk-visually-hidden">
+                                                        {' '}
+                                                        {state.holdId}
+                                                    </span>
+                                                </Button>
+                                                {expired ? (
+                                                    <Button
+                                                        off={busy}
+                                                        onClick={() =>
+                                                            void act('The cleanup job', async () =>
+                                                                demo.store.expireHolds({
+                                                                    merchantId,
+                                                                    sku,
+                                                                })
+                                                            )
+                                                        }
+                                                    >
+                                                        Run the cleanup job
+                                                    </Button>
+                                                ) : (
+                                                    <Button
+                                                        off={busy}
+                                                        onClick={() =>
+                                                            void act(
+                                                                `Release ${state.holdId}`,
+                                                                () =>
+                                                                    demo.store.releaseHold(
+                                                                        {
+                                                                            merchantId,
+                                                                            sku,
+                                                                            holdId: state.holdId,
+                                                                        },
+                                                                        strict
+                                                                    )
+                                                            )
+                                                        }
+                                                    >
+                                                        Release
+                                                        <span className="dk-visually-hidden">
+                                                            {' '}
+                                                            {state.holdId}
+                                                        </span>
+                                                    </Button>
+                                                )}
+                                            </span>
+                                        </div>
                                     </li>
                                 );
                             })}
                         </ul>
                     )}
 
-                    <ol className="reports" aria-live="polite">
+                    <ol className="dk-stack dk-stack-pair" role="list" aria-live="polite">
                         {reports.map((entry, index) => (
-                            <li key={reports.length - index} className={entry.tone}>
-                                <p>{entry.text}</p>
+                            <li key={reports.length - index} className="dk-stack dk-stack-pair">
+                                <Callout tone={TONES[entry.tone]}>{entry.text}</Callout>
                                 {entry.detail !== undefined && <Detail value={entry.detail} />}
                             </li>
                         ))}
@@ -448,13 +473,24 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
     );
 };
 
+/** The kit's tone for each kind of answer. */
+export const TONES = { ok: 'success', refused: 'danger', info: 'info' } as const satisfies Record<
+    Report['tone'],
+    CalloutTone
+>;
+
 /** What the store returned, out of the way until someone wants it. */
-export const Detail = ({ value }: { readonly value: unknown }) => (
-    <details>
-        <summary>What the store returned</summary>
-        <pre>{JSON.stringify(value, null, 2)}</pre>
-    </details>
-);
+export const Detail = ({ value }: { readonly value: unknown }) => {
+    const id = useId();
+    return (
+        <details>
+            <summary id={id}>What the store returned</summary>
+            <pre className="dk-code" role="region" aria-labelledby={id} tabIndex={0} translate="no">
+                <code>{JSON.stringify(value, null, 2)}</code>
+            </pre>
+        </details>
+    );
+};
 
 /** On hand, split into what is reserved, held in checkouts, and available. */
 const Breakdown = ({ inventory }: { readonly inventory: Inventory }) => {
@@ -466,13 +502,13 @@ const Breakdown = ({ inventory }: { readonly inventory: Inventory }) => {
     const width = (value: number) => `${(Math.max(value, 0) / total) * 100}%`;
 
     return (
-        <div className="breakdown">
-            <div className="bar" aria-hidden="true">
+        <>
+            <div className="breakdown-bar" aria-hidden="true">
                 <span className="reserved" style={{ width: width(reserved) }} />
                 <span className="held" style={{ width: width(held) }} />
                 <span className="free" style={{ width: width(available) }} />
             </div>
-            <dl>
+            <dl className="breakdown-figures">
                 <div>
                     <dt>On hand</dt>
                     <dd>{stock.physical}</dd>
@@ -490,6 +526,6 @@ const Breakdown = ({ inventory }: { readonly inventory: Inventory }) => {
                     <dd>{available}</dd>
                 </div>
             </dl>
-        </div>
+        </>
     );
 };

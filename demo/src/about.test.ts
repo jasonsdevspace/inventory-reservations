@@ -5,13 +5,6 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import aboutHtml from '../about/index.html?raw';
-import {
-    GITHUB_PROFILE_URL,
-    LICENSE_URL,
-    PORTFOLIO_URL,
-    PORTFOLIO_WORK_URL,
-    REPO_URL,
-} from './ui/Portfolio.js';
 
 /*
  * The explainer tells the demo's story in plain words, and every link in
@@ -48,17 +41,14 @@ describe('the explainer', () => {
         }
     });
 
-    it('carries the same strip and footer links as the demo', () => {
-        const urls = [PORTFOLIO_WORK_URL, REPO_URL, PORTFOLIO_URL, GITHUB_PROFILE_URL, LICENSE_URL];
-        for (const url of urls) expect(page, url).toContain(`href="${url}"`);
-    });
-
     it('has the landmarks and the headings an audit looks for', () => {
         expect(page).toContain('<html lang="en">');
         expect(page.match(/<h1[ >]/g)).toHaveLength(1);
-        expect(page).toContain('<main id="main-content" tabindex="-1">');
+        expect(page).toContain('<main id="main-content" tabindex="-1" class="dk-explainer">');
         expect(page).toContain('href="#main-content"');
         expect(page).toContain('aria-label="Portfolio"');
-        expect(page.match(/<h2 /g)?.length).toBe(page.match(/<section /g)?.length);
+        // Each section is unnamed, so it is no landmark, and opens on its heading.
+        expect(page).not.toMatch(/<section\s[^>]*aria-label/);
+        expect(page.match(/<h2 /g)?.length).toBe(page.match(/<section>/g)?.length);
     });
 });

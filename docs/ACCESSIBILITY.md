@@ -14,23 +14,27 @@ finding fails the pull request.
 - **Automated audits.** axe audits the demo page once Postgres has started in it, again after an
   order is placed and the merchant switched, and the page on how it works, each in Chromium at a
   desktop size and a phone size.
-- **Edges of controls.** Every button and field that is not unavailable on both pages, and the link
-  drawn as a button that opens the demo, holds its edge at 3 to 1 against what it sits on and
-  against its own fill, in the light theme and the dark one.
+- **Edges of controls.** Every button and text field that is not unavailable on both pages, and the
+  link drawn as a button that opens the demo, holds its edge at 3 to 1 against what it sits on and
+  against its own fill, in the light theme and the dark one. Where its fill is its edge, as on the
+  accent button, the fill holds 3 to 1 against what it sits on. The skip link, shown only while it
+  has focus, holds its focus ring at 3 to 1.
 - **Unavailable buttons.** The "Next step" button in "Two buyers, one unit", when unavailable, is
-  drawn at full strength rather than faded, with its label at 4.5 to 1 against its fill, in both
-  themes.
+  drawn at full strength rather than faded, with its label at 4.5 to 1 against what it sits on, in
+  both themes.
 - **Keyboard.** On both pages the first stop is a link that skips to the content and moves focus
   there. On the demo page, the first stops the keyboard reaches, from the skip link through the
   strip and the page's own links to the buttons of "Two buyers, one unit", each show a solid focus
   ring in the accent color.
+- **Target size.** Every disclosure summary on the demo page and every link that stands alone on
+  both pages is at least 24 pixels tall.
 - **Reflow.** The page on how it works does not scroll sideways at a desktop size or a phone size.
 - **Lighthouse.** Both pages score a hundred for accessibility.
 
 ## Where it works
 
-The pages are built for browsers that run ES2023, the build target in `demo/vite.config.ts`, and
-the demo needs WebAssembly, since Postgres runs in the page as WebAssembly. Both pages follow the
+The pages are built for the design kit's browser floor, the build target in
+`demo/vite.config.ts`, and the demo needs WebAssembly, since Postgres runs in the page as WebAssembly. Both pages follow the
 system's light or dark setting unless the visitor has chosen a theme on jasonsdevspace.com.
 
 ## Known limitations
@@ -51,12 +55,9 @@ system's light or dark setting unless the visitor has chosen a theme on jasonsde
 - In "Two buyers, one unit", the result at the last step is not announced to a screen reader, and
   focus can be lost on that step
   ([#49](https://github.com/jasonsdevspace/inventory-reservations/issues/49)).
-- Under "Try to break it", a result can go unannounced, because its live region appears at the same
-  moment as the result, and pressing again produces the same words, so nothing new is announced
+- Under "Try to break it", each answer's live region is on the page before the first try, but
+  pressing again produces the same words, so a repeat is not announced
   ([#51](https://github.com/jasonsdevspace/inventory-reservations/issues/51)).
-- The headings that open and close a section of detail, and some links that stand alone, are about
-  17 pixels tall, under a 24 pixel target
-  ([#52](https://github.com/jasonsdevspace/inventory-reservations/issues/52)).
 
 ## Reporting a barrier
 

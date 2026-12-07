@@ -1,0 +1,88 @@
+# 9. The demo is drawn from the design kit, in its own palette
+
+**Status:** accepted
+
+## Context
+
+The demo kept its own copies of what the portfolio's design kit, `@jasonsdevspace/design-kit`, now
+shares: the pre-paint theme script and the plugin that put it in each page, a palette of custom
+properties, the base styles, the strip, the footer and the skip link, and the buttons, fields and
+notices. ShelfLens and Game Table Tally draw the same pieces from the kit. Each copy drifted from
+the kit as either changed, and a fix to one, such as a control's edge at 3 to 1 or a target's size,
+landed in one place and not the other. The demo also had no spacing scale, and its disclosure
+summaries and some links that stand alone were about 17 pixels tall.
+
+## Options
+
+**Where the kit comes from.** A workspace link to the kit's checkout, a `next` release, or a stable
+release from npm at a pinned version.
+
+**Whose colors.** The kit's palette as it is, or the demo's palette set on the kit's color roles.
+
+**How much moves.** Only the chrome, or every piece the kit has, with the demo keeping only what
+the kit does not draw.
+
+## Decision
+
+**A stable release from npm, pinned exactly in `demo/package.json`.** A release of the kit never
+changes the demo without a pull request here, and Dependabot raises the pin as it does any other.
+
+**The kit's theme script, named in the policy by the kit's hash.** The kit's Vite plugin puts its
+script in both pages, and `demo/src/page-policy.ts` names it in each page's Content Security
+Policy by `themeScriptHash`, read from the installed version. The demo's `theme.js` and its own
+plugin are gone, so the page and the portfolio can never disagree about the theme.
+
+**The demo's palette on the kit's roles.** The demo sets `--dk-bg`, `--dk-fg`, `--dk-control`,
+`--dk-accent` and the other color roles from its own colors, in both themes, so every kit piece
+draws in the demo's look. The reserved, held and free colors and the chart's series stay the
+demo's own.
+
+**Every piece the kit has.** What moved to the kit:
+
+- The tokens and the base styles: type, spacing, the focus ring and reduced motion.
+- The strip, the footer and the skip link on both pages, from the kit's React components on the
+  demo page and as the kit's markup on the explainer.
+- The page's layout, its lead and the links under it, as the kit's content page and pills.
+- Buttons, toggles and off buttons, with an unavailable button marked `aria-disabled` so the
+  keyboard still reaches it.
+- The quantity field, and the merchant and the product as the kit's choice fields.
+- The notices, the race's verdict and the answers under "Try to break it", as the kit's callouts,
+  live where the answer arrives after the page.
+- The open orders and holds as the kit's rows, the panels, the stacks and the group of attempts.
+- The ledger's table and the benchmark's numbers as the kit's table in a frame that scrolls, and
+  what the store returned as the kit's code block.
+- The explainer's layout, its header, its numbered sections and its steps.
+- The build's browser target, which is the kit's floor, so the minifier leaves each
+  `light-dark()` as it is.
+
+What stayed the demo's: the palette, the race's lanes and its step, the stock breakdown's bar and
+figures, the ledger's colors for a unit taken and given back, and the charts.
+
+## Consequences
+
+- The demo no longer keeps a stylesheet for anything the kit draws. Its own sheet holds its palette
+  and the pieces above, every size in it one of the kit's.
+- The kit's React modules open with a `"use client"` directive for apps built with React server
+  components, which the bundler warns it may not keep. A Vite build has no server components, so
+  dropping it changes nothing, and the build's check on warnings lets that one through for that
+  directive in the kit's own files alone.
+- The strip's first link now reads "Jason Poteet" and leads to the portfolio, as on every demo
+  drawn from the kit.
+- The page's column is the kit's, wider than the demo's was, and its prose holds to the kit's
+  measure.
+- A disclosure in the kit's callout would take the callout's smaller text and fall under a 24 pixel
+  target, so what the store returned sits under its callout rather than in it.
+- Adding the kit's components added about 3 KB of gzipped script and 11 KB of gzipped style, inside
+  the Lighthouse budgets.
+
+## How it is tested
+
+- A unit test renders the kit's strip, footer and skip link for the explainer and holds the
+  explainer's hand-written markup to the same words and links, and holds both pages to asking for
+  the kit's theme script in their head.
+- A unit test lets the kit's `"use client"` warning through and fails the build on the same
+  directive from another package or the demo's own code, and on another directive from the kit.
+- The browser tests hold every button's, field's and accent link's edge to 3 to 1 in both themes,
+  an off button to its own colors, the focus ring to the accent, every summary and standalone link
+  to a target at least 24 pixels tall, and both pages to the policy that names the kit's script.
+- axe and Lighthouse audit both pages as before.
