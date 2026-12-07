@@ -11,7 +11,32 @@ const pgliteNodeImport = {
     message: `Module "node:module" has been externalized for browser compatibility, imported by "${PGLITE_CHUNK}". See https://vite.dev for more details.`,
 };
 
+// The design kit's directive as a demo build reports it.
+const KIT_HOOKS = '/repo/demo/node_modules/@jasonsdevspace/design-kit/dist/hooks.js';
+const kitDirective = (directive: string, id: string) => ({
+    code: 'MODULE_LEVEL_DIRECTIVE',
+    id,
+    message: `[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "${directive}" in "${id.slice('/repo/demo/'.length)}" may not be preserved when bundling.`,
+});
+
 describe('the build', () => {
+    it('lets through the design kit\u2019s "use client" directive', () => {
+        const handler = vi.fn();
+        failOnWarning('warn', kitDirective('use client', KIT_HOOKS), handler);
+        expect(handler).not.toHaveBeenCalled();
+    });
+
+    it('fails on "use client" in another package or the demo, and on another kit directive', () => {
+        const elsewhere = [
+            kitDirective('use client', '/repo/demo/node_modules/some-package/dist/index.js'),
+            kitDirective('use client', '/repo/demo/src/ui/App.tsx'),
+            kitDirective('use server', KIT_HOOKS),
+        ];
+        for (const log of elsewhere) {
+            expect(() => failOnWarning('warn', log, vi.fn()), log.id).toThrow('the build warned');
+        }
+    });
+
     it("lets through PGlite's direct eval and its import of node:module", () => {
         const handler = vi.fn();
         failOnWarning('warn', pgliteEval, handler);

@@ -1,10 +1,11 @@
+import { Button, Callout } from '@jasonsdevspace/design-kit/react';
 import { useState } from 'react';
 
 import { withTenant } from '../../../src/postgres/pool/connection.js';
 import { reconcileAll } from '../../../src/postgres/reconcile/reconcile.js';
 import { DEMO_STOCK } from '../../../src/postgres/seed/demo-data.js';
 import type { DemoDatabase } from '../db/boot.js';
-import { Detail, type Report } from './Demo.js';
+import { Detail, type Report, TONES } from './Demo.js';
 
 /**
  * Attempts a visitor can make to get round the rules, each answered by
@@ -126,43 +127,45 @@ export const RulesPanel = ({
     };
 
     return (
-        <section className="rules" id="rules" tabIndex={-1} aria-label="Try to break it">
-            <h2>Try to break it</h2>
-            <p className="hint">
+        <section className="dk-panel" id="rules" tabIndex={-1} aria-labelledby="rules-title">
+            <h2 className="dk-panel-title" id="rules-title">
+                Try to break it
+            </h2>
+            <p className="dk-note">
                 Each of these goes round the store and talks to Postgres directly, the way a bug or
                 a hand-written query would.
             </p>
-            <div className="attempts">
+            <div className="dk-sections">
                 {ATTEMPTS.map((attempt) => (
-                    <article key={attempt.title}>
+                    <section key={attempt.title}>
                         <h3>{attempt.title}</h3>
                         <p>{attempt.explains}</p>
-                        <button
-                            type="button"
-                            onClick={() =>
-                                void attempt
-                                    .run(demo, merchantId)
-                                    .then((report) => answer(attempt.title, report))
-                            }
-                            aria-label={`Try it: ${attempt.title}`}
-                        >
-                            Try it
-                        </button>
+                        <div className="dk-actions">
+                            <Button
+                                onClick={() =>
+                                    void attempt
+                                        .run(demo, merchantId)
+                                        .then((report) => answer(attempt.title, report))
+                                }
+                                aria-label={`Try it: ${attempt.title}`}
+                            >
+                                Try it
+                            </Button>
+                        </div>
                         <Answer report={answers[attempt.title]} />
-                    </article>
+                    </section>
                 ))}
 
-                <article>
+                <section>
                     <h3>Break the ledger, then reconcile</h3>
                     <p>
                         As the owner, cancel five units of an order that never reserved any. The
                         reconciliation job finds it, and leaves the fix to a person, who records it
                         with a compensating entry.
                     </p>
-                    <div className="row">
+                    <div className="dk-actions">
                         {broken ? (
-                            <button
-                                type="button"
+                            <Button
                                 onClick={() =>
                                     void writeByHand(-5, 'adjustment').then(() => {
                                         setBroken(false);
@@ -171,10 +174,9 @@ export const RulesPanel = ({
                                 }
                             >
                                 Fix it with a compensating entry
-                            </button>
+                            </Button>
                         ) : (
-                            <button
-                                type="button"
+                            <Button
                                 onClick={() =>
                                     void writeByHand(5, 'order_canceled').then(() => {
                                         setBroken(true);
@@ -186,23 +188,25 @@ export const RulesPanel = ({
                                 }
                             >
                                 Write a bad entry
-                            </button>
+                            </Button>
                         )}
-                        <button type="button" onClick={() => void reconcile('reconcile')}>
+                        <Button onClick={() => void reconcile('reconcile')}>
                             Run reconciliation
-                        </button>
+                        </Button>
                     </div>
                     <Answer report={answers.reconcile} />
-                </article>
+                </section>
             </div>
         </section>
     );
 };
 
-const Answer = ({ report }: { readonly report: Report | undefined }) =>
-    report ? (
-        <div className={`answer ${report.tone}`} aria-live="polite">
-            <p>{report.text}</p>
-            {report.detail !== undefined && <Detail value={report.detail} />}
-        </div>
-    ) : null;
+/** What Postgres answered, read out as it arrives, with what it returned under it. */
+const Answer = ({ report }: { readonly report: Report | undefined }) => (
+    <>
+        <Callout tone={report ? TONES[report.tone] : 'info'} live="status">
+            {report?.text}
+        </Callout>
+        {report?.detail !== undefined && <Detail value={report.detail} />}
+    </>
+);

@@ -10,6 +10,12 @@ import type { Rolldown } from 'vite';
  * PGlite file the warning names, so the same warning about the demo's own
  * code still fails.
  *
+ * The design kit's React modules open with a "use client" directive, which marks them for apps
+ * built with React server components, and Rolldown warns that bundling may not keep it. A Vite
+ * build has no server components, so dropping it changes nothing. That warning is let through
+ * only for that directive in the kit's own files, so another directive, or the same one in
+ * another package or the demo's own code, still fails.
+ *
  * The codes Vite already decides on go to its own handler. It fails the
  * build on UNRESOLVED_IMPORT and hides CIRCULAR_DEPENDENCY and
  * THIS_IS_UNDEFINED.
@@ -20,9 +26,18 @@ const EXTERNALIZED_FOR_PGLITE = new RegExp(
 );
 const VITES_OWN = new Set(['UNRESOLVED_IMPORT', 'CIRCULAR_DEPENDENCY', 'THIS_IS_UNDEFINED']);
 
+const KIT = '/node_modules/@jasonsdevspace/design-kit/';
+const USE_CLIENT_IN_KIT =
+    /module level directive "use client" in "[^"]*node_modules\/@jasonsdevspace\/design-kit\//;
+
 const fromPglite = (log: Rolldown.RolldownLog): boolean =>
     (log.code === 'EVAL' && (log.id?.includes(PGLITE) ?? false)) ||
     (log.plugin === 'rolldown:vite-resolve' && EXTERNALIZED_FOR_PGLITE.test(log.message));
+
+const fromKit = (log: Rolldown.RolldownLog): boolean =>
+    log.code === 'MODULE_LEVEL_DIRECTIVE' &&
+    (log.id?.includes(KIT) ?? false) &&
+    USE_CLIENT_IN_KIT.test(log.message);
 
 // Rolldown's own messages open with their code, so the code is added only when one does not.
 const described = (log: Rolldown.RolldownLog): string =>
@@ -35,12 +50,13 @@ const described = (log: Rolldown.RolldownLog): string =>
         .filter(Boolean)
         .join(' ');
 
-/** Fails the build on any warning that is not PGlite's or one Vite handles itself. */
+/** Fails the build on any warning that is not PGlite's, the kit's directive, or one Vite handles. */
 export const failOnWarning: NonNullable<Rolldown.InputOptions['onLog']> = (level, log, handler) => {
     if (level !== 'warn' || (log.code !== undefined && VITES_OWN.has(log.code))) {
         handler(level, log);
         return;
     }
     if (fromPglite(log)) return;
+    if (fromKit(log)) return;
     throw new Error(`the build warned: ${described(log)}`);
 };

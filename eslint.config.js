@@ -12,8 +12,8 @@ export default defineConfig(
     ...typed({ tsconfigRootDir: import.meta.dirname }),
     ...tests(),
     {
-        // The demo runs in the browser, not in Node, its theme script among it.
-        files: ['demo/src/**/*.{ts,tsx}', 'demo/theme.js'],
+        // The demo runs in the browser, not in Node.
+        files: ['demo/src/**/*.{ts,tsx}'],
         languageOptions: { globals: globals.browser },
     },
     {

@@ -1,55 +1,79 @@
+import {
+    DemoFooter,
+    GITHUB_PROFILE_URL,
+    PORTFOLIO_URL,
+    PortfolioStrip,
+    SkipLink,
+} from '@jasonsdevspace/design-kit/react';
+import { THEME_PLACEHOLDER } from '@jasonsdevspace/design-kit/vite';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import aboutHtml from '../../about/index.html?raw';
 import indexHtml from '../../index.html?raw';
-import themeScript from '../../theme.js?raw';
 import { App } from './App.js';
-import {
-    ABOUT_URL,
-    GITHUB_PROFILE_URL,
-    LICENSE_URL,
-    PORTFOLIO_URL,
-    PORTFOLIO_WORK_URL,
-    REPO_URL,
-} from './Portfolio.js';
+import { ABOUT_URL, REPO_URL } from './Portfolio.js';
 
 /*
- * The strip and the footer say whose demo this is. Rendered to markup with
- * no browser, which is enough to hold the links, their order and the
- * landmarks they sit in.
+ * The strip, the footer and the skip link say whose demo this is, and they are the design kit's.
+ * The demo draws them from the kit's components, and the explainer, which has no React, writes the
+ * same markup by hand, so it is held here to what the components draw for it. Rendered to markup
+ * with no browser, which is enough to hold the links, their words, their order and the landmarks
+ * they sit in.
  */
+
+const LICENSE_URL = `${REPO_URL}/blob/main/LICENSE`;
+
+/** The first element with the class given, from its opening tag to its closing one. */
+const piece = (html: string, tag: string, className: string): string =>
+    new RegExp(`<${tag} class="${className}"[^>]*>[\\s\\S]*?</${tag}>`).exec(html)?.[0] ?? '';
+
+/** Each link in markup as its address, whether it marks the current page, and its words. */
+const links = (html: string) =>
+    [...html.matchAll(/<a\s([^>]*)>([\s\S]*?)<\/a\s*>/g)].map(
+        ([, attributes = '', words = '']) => ({
+            href: /href="([^"]+)"/.exec(attributes)?.[1],
+            current: /aria-current="([^"]+)"/.exec(attributes)?.[1],
+            words: words.replace(/\s+/g, ' ').trim(),
+        })
+    );
+
+/** The words between the tags, read as the page draws them, with no space between two tags. */
+const words = (html: string) =>
+    html
+        .replace(/>\s+</g, '><')
+        .split(/<[^>]*>/)
+        .join('')
+        .replace(/\s+/g, ' ')
+        .trim();
+
 describe('whose demo this is', () => {
     const html = renderToStaticMarkup(createElement(App));
 
-    it('says so first, as a navigation landmark with the portfolio and the source', () => {
-        const strip = /<nav class="portfolio" aria-label="Portfolio">([\s\S]*?)<\/nav>/.exec(html);
-        expect(strip).not.toBeNull();
-        const links = [...(strip?.[1] ?? '').matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map(
-            (m) => [m[1], m[2]]
-        );
-        expect(links).toEqual([
-            [PORTFOLIO_WORK_URL, 'A demo by Jason Poteet'],
-            [ABOUT_URL, 'How it works'],
-            [REPO_URL, 'Source on GitHub'],
+    it('says so first, in the kit strip with the explainer and the source', () => {
+        const strip = piece(html, 'nav', 'dk-strip-links');
+        expect(links(strip)).toEqual([
+            { href: PORTFOLIO_URL, current: undefined, words: 'Jason Poteet' },
+            { href: ABOUT_URL, current: undefined, words: 'How it works' },
+            { href: REPO_URL, current: undefined, words: 'Source on GitHub' },
         ]);
-        expect(html.indexOf('<nav class="portfolio"')).toBeLessThan(html.indexOf('<main'));
-        expect(strip?.[0]).not.toContain('target=');
+        expect(strip).toContain('aria-label="Portfolio"');
+        expect(html.indexOf('class="dk-skip"')).toBeLessThan(html.indexOf('class="dk-strip"'));
+        expect(html.indexOf('class="dk-strip"')).toBeLessThan(html.indexOf('<main'));
     });
 
     it('names the source once above the fold, with the records and the benchmark beside it', () => {
-        const intro = /<p class="links">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? '';
+        const intro = piece(html, 'ul', 'dk-pills');
         expect(intro).not.toContain('Source on GitHub');
         expect(intro).toContain('Decision records');
         expect(intro).toContain('Benchmark');
     });
 
-    it('ends with a footer that carries the portfolio, the profile and the license', () => {
-        const footer = /<footer class="colophon">([\s\S]*?)<\/footer>/.exec(html)?.[1] ?? '';
-        expect(html.indexOf('<footer class="colophon"')).toBeGreaterThan(html.indexOf('</main>'));
-        const hrefs = [...footer.matchAll(/<a href="([^"]+)">/g)].map((m) => m[1]);
-        expect(hrefs).toEqual([
+    it('ends with the kit footer, carrying the portfolio, the profile and the license', () => {
+        const footer = piece(html, 'footer', 'dk-footer');
+        expect(html.indexOf('<footer class="dk-footer"')).toBeGreaterThan(html.indexOf('</main>'));
+        expect(links(footer).map((link) => link.href)).toEqual([
             PORTFOLIO_URL,
             GITHUB_PROFILE_URL,
             ABOUT_URL,
@@ -57,58 +81,58 @@ describe('whose demo this is', () => {
             LICENSE_URL,
         ]);
     });
+});
 
-    it('reads as whole sentences on both pages, with the license on the source alone', () => {
-        const sentence =
-            'inventory-reservations is a portfolio project by Jason Poteet, who has more work on ' +
-            'GitHub. How it works is explained in plain words. The source is on GitHub under the ' +
-            'MIT license.';
-        // The explainer's link to itself is relative to itself, and every other link leads where
-        // the demo's does, in the same order.
-        const pages = [
-            { page: html, about: ABOUT_URL },
-            { page: aboutHtml, about: './' },
-        ];
-        for (const { page, about } of pages) {
-            const footer = /<footer class="colophon">([\s\S]*?)<\/footer>/.exec(page)?.[1] ?? '';
-            // The words between the tags, read as the page draws them.
-            const words = footer
-                .split(/<[^>]*>/)
-                .join('')
-                .replace(/\s+/g, ' ')
-                .trim();
-            expect(words).toBe(sentence);
-            const hrefs = [...footer.matchAll(/<a\s+href="([^"]+)"/g)].map((m) => m[1]);
-            expect(hrefs).toEqual([
-                PORTFOLIO_URL,
-                GITHUB_PROFILE_URL,
-                about,
-                REPO_URL,
-                LICENSE_URL,
-            ]);
-        }
+describe('the explainer', () => {
+    // What the kit's components draw for the explainer, whose link to itself is relative to it.
+    const kit = renderToStaticMarkup(
+        createElement('div', null, [
+            createElement(SkipLink, { key: 'skip' }),
+            createElement(PortfolioStrip, {
+                key: 'strip',
+                about: './',
+                source: REPO_URL,
+                current: 'about',
+            }),
+            createElement(DemoFooter, {
+                key: 'footer',
+                name: 'inventory-reservations',
+                about: './',
+                source: REPO_URL,
+                current: 'about',
+            }),
+        ])
+    );
+
+    for (const [what, tag, className] of [
+        ['skip link', 'a', 'dk-skip'],
+        ['strip', 'nav', 'dk-strip-links'],
+        ['footer', 'footer', 'dk-footer'],
+    ] as const) {
+        it(`writes the ${what} the kit draws`, () => {
+            const drawn = piece(kit, tag, className);
+            const written = piece(aboutHtml, tag, className);
+            expect(drawn).not.toBe('');
+            expect(words(written)).toBe(words(drawn));
+            expect(links(written)).toEqual(links(drawn));
+        });
+    }
+
+    it('sits the strip in the kit strip, after the skip link and before the page', () => {
+        expect(aboutHtml.indexOf('class="dk-skip"')).toBeLessThan(
+            aboutHtml.indexOf('<div class="dk-strip">')
+        );
+        expect(aboutHtml.indexOf('<div class="dk-strip">')).toBeLessThan(
+            aboutHtml.indexOf('<main')
+        );
     });
 });
 
 describe('the theme the portfolio saved', () => {
-    const script = themeScript;
-    const pages = [indexHtml, aboutHtml];
-
-    it('is read from the shared key before the first paint, with both values', () => {
-        // One script, put into the head of both pages by the build.
-        for (const page of pages) {
-            expect(page.indexOf('<!-- theme-script -->')).toBeGreaterThan(-1);
-            expect(page.indexOf('<!-- theme-script -->')).toBeLessThan(page.indexOf('</head>'));
+    it('is set before the first paint on both pages, by the kit script in the head', () => {
+        for (const page of [indexHtml, aboutHtml]) {
+            expect(page.indexOf(THEME_PLACEHOLDER)).toBeGreaterThan(-1);
+            expect(page.indexOf(THEME_PLACEHOLDER)).toBeLessThan(page.indexOf('</head>'));
         }
-        expect(script).toContain("localStorage.getItem('theme')");
-        expect(script).toContain("'dark'");
-        expect(script).toContain("'light'");
-        expect(script).toContain("setAttribute('data-theme'");
-    });
-
-    it('follows the system when nothing is saved, and the portfolio when it saves', () => {
-        expect(script).toContain("matchMedia('(prefers-color-scheme: dark)')");
-        expect(script).toContain("media.addEventListener('change'");
-        expect(script).toContain("addEventListener('storage'");
     });
 });

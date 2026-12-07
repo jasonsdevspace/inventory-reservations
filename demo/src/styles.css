@@ -1,522 +1,142 @@
+@import '@jasonsdevspace/design-kit/tokens.css';
+@import '@jasonsdevspace/design-kit/base.css';
+@import '@jasonsdevspace/design-kit/components.css';
+
+/*
+ * The design kit draws the page: its type, spacing and focus ring, the strip, the footer and the
+ * skip link, the buttons, fields, callouts, panels, rows, tables and the explainer's layout. The
+ * demo keeps its own palette, set on the kit's color roles so every kit piece draws in it, and its
+ * own race, ledger, breakdown and charts, which follow. Every size here is one of the kit's.
+ */
+
+/*
+ * The demo's palette, each color in both themes. The control's edge holds 3:1 on the page and on
+ * a card. The reserved, held and free colors are deep enough to carry text on a card at 4.5:1, as
+ * well as the bar, and the chart's series are checked for color vision deficiency on each ground.
+ */
 :root {
-    --bg: #f7f7f5;
-    --surface: #ffffff;
-    --text: #1d1d1b;
-    --muted: #5f5f5a;
-    --line: #e2e1dc;
-    /* A control's edge, at 3:1 or more on the page and a card. A rule's line is too faint. */
-    --control: #85847e;
-    --accent: #2f5bd3;
-    /* Deep enough to carry text on the surface at 4.5:1, as well as the bar. */
-    --reserved: #9e580d;
-    --held: #6d4dcc;
-    --free: #27784a;
-    --refused: #b3261e;
-    --refused-bg: #fbeceb;
-    --ok-bg: #e9f5ee;
-    --info-bg: #edf1fb;
-    --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-    /* Chart series, checked for color vision deficiency on each surface. */
-    --series-1: #2a78d6;
-    --series-2: #eb6834;
-    color-scheme: light;
+    --dk-bg: light-dark(#f7f7f5, #141413);
+    --dk-surface: light-dark(#ffffff, #1d1d1b);
+    --dk-fg: light-dark(#1d1d1b, #ecebe6);
+    --dk-muted: light-dark(#5f5f5a, #a3a29b);
+    --dk-line: light-dark(#e2e1dc, #33332f);
+    --dk-control: light-dark(#85847e, #76756f);
+    --dk-accent: light-dark(#2f5bd3, #7b9cff);
+    --dk-on-accent: light-dark(#ffffff, #141413);
+    --dk-highlight: light-dark(#edf1fb, #1f2740);
+    --dk-success: light-dark(#27784a, #5cc28a);
+    --dk-success-bg: light-dark(#e9f5ee, #1b3326);
+    --dk-danger: light-dark(#b3261e, #ff8a80);
+    --dk-danger-bg: light-dark(#fbeceb, #3a1f1d);
+    --reserved: light-dark(#9e580d, #e59a4e);
+    --held: light-dark(#6d4dcc, #a98cf5);
+    --free: light-dark(#27784a, #5cc28a);
+    --series-1: light-dark(#2a78d6, #3987e5);
+    --series-2: light-dark(#eb6834, #d95926);
 }
 
-/*
- * The theme is the one the portfolio saved, or the system's when nothing is
- * saved. A script in index.html sets the attribute before the first paint,
- * so this page and jasonsdevspace.com switch together.
- */
-:root[data-theme='dark'] {
-    --bg: #141413;
-    --surface: #1d1d1b;
-    --text: #ecebe6;
-    --muted: #a3a29b;
-    --line: #33332f;
-    --control: #76756f;
-    --accent: #7b9cff;
-    --reserved: #e59a4e;
-    --held: #a98cf5;
-    --free: #5cc28a;
-    --refused: #ff8a80;
-    --refused-bg: #3a1f1d;
-    --ok-bg: #1b3326;
-    --info-bg: #1f2740;
-    --series-1: #3987e5;
-    --series-2: #d95926;
-    color-scheme: dark;
-}
-
-* {
-    box-sizing: border-box;
-}
-
-body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--text);
-    font:
-        16px/1.5 system-ui,
-        -apple-system,
-        'Segoe UI',
-        sans-serif;
-}
-
-/*
- * Whose demo this is, above the page: three links together on the left, scrolls away.
- * Every demo on jasonsdevspace.com draws this strip alike. A demo with its own switches sets
- * them on the right, and this one has none.
- */
-.portfolio {
-    border-bottom: 1px solid var(--line);
-    font-size: 0.9rem;
-}
-
-.portfolio-row {
+/* A product's stock: on hand split into reserved, held in checkouts and available. */
+.breakdown-bar {
     display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-start;
-    align-items: center;
-    gap: 0 1.5rem;
-    max-width: 1040px;
-    margin: 0 auto;
-    padding: 0 16px;
-}
-
-/* On a phone the links are smaller and closer together, and wrap to a second row where they must. */
-@media (max-width: 48rem) {
-    .portfolio {
-        font-size: 0.85rem;
-    }
-
-    .portfolio-row {
-        gap: 0 1rem;
-    }
-}
-
-/* The whole row height is the target, not the one line of small text. */
-.portfolio a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 2.5rem;
-}
-
-.portfolio a,
-.colophon a {
-    color: var(--muted);
-}
-
-.portfolio a:hover,
-.portfolio a:focus-visible,
-.colophon a:hover,
-.colophon a:focus-visible {
-    color: var(--text);
-}
-
-main {
-    max-width: 1040px;
-    margin: 0 auto;
-    padding: 32px 16px 64px;
-}
-
-.colophon {
-    max-width: 1040px;
-    margin: 0 auto;
-    padding: 16px 16px 32px;
-    border-top: 1px solid var(--line);
-    color: var(--muted);
-    font-size: 0.9rem;
-}
-
-.colophon p {
-    margin: 0;
-}
-
-h1 {
-    font-size: 1.75rem;
-    margin: 0 0 8px;
-}
-
-h2 {
-    font-size: 1.15rem;
-    margin: 0 0 4px;
-}
-
-h3 {
-    font-size: 1rem;
-    margin: 0 0 4px;
-}
-
-a {
-    color: var(--accent);
-}
-
-pre,
-code {
-    font-family: var(--mono);
-    font-size: 0.85rem;
-}
-
-pre {
-    margin: 8px 0 0;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-}
-
-button {
-    font: inherit;
-    padding: 8px 14px;
-    border-radius: 8px;
-    border: 1px solid var(--control);
-    background: var(--surface);
-    color: var(--text);
-    cursor: pointer;
-}
-
-button:hover:not(:disabled) {
-    border-color: var(--accent);
-}
-
-/*
- * One focus ring for every link and control, in the accent color, drawn only when the browser
- * would show focus. A section the page moves focus to is not a control, so it is left out.
- */
-:where(a[href], button, input, select, textarea, summary, [tabindex='0']):focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-}
-
-/*
- * A button that is off is drawn in colors of its own, its label in the muted text and its edge
- * a faint line, rather than faded, which would leave its colors to whatever is behind it.
- */
-button:disabled {
-    color: var(--muted);
-    background: var(--bg);
-    border-color: var(--line);
-    cursor: default;
-}
-
-button[aria-pressed='true']:not(:disabled) {
-    border-color: var(--accent);
-    box-shadow: inset 0 0 0 1px var(--accent);
-}
-
-.hint {
-    color: var(--muted);
-    font-size: 0.9rem;
-    margin: 0 0 12px;
-}
-
-.lede {
-    max-width: 70ch;
-    margin: 0 0 8px;
-}
-
-.links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 16px;
-    margin: 0 0 24px;
-}
-
-.merchants {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 16px;
-}
-
-.merchants .hint {
-    margin: 0 0 0 8px;
-}
-
-.products {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-    gap: 12px;
-    margin-bottom: 16px;
-}
-
-.product {
-    display: grid;
-    text-align: left;
-    padding: 14px;
-}
-
-.product .sku {
-    font-family: var(--mono);
-    font-size: 0.85rem;
-    color: var(--muted);
-}
-
-.product .available {
-    font-size: 1.75rem;
-    font-weight: 600;
-}
-
-.product .label {
-    font-size: 0.85rem;
-    color: var(--muted);
-}
-
-.card,
-.panel,
-.rules {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    padding: 20px;
-    margin-bottom: 24px;
-}
-
-.breakdown .bar {
-    display: flex;
-    height: 12px;
-    border-radius: 6px;
+    height: var(--dk-space-3);
+    border-radius: var(--dk-radius-pill);
     overflow: hidden;
-    background: var(--line);
-    margin-bottom: 12px;
+    background: var(--dk-line);
 }
 
-.bar .reserved {
+.breakdown-bar .reserved {
     background: var(--reserved);
 }
 
-.bar .held {
+.breakdown-bar .held {
     background: var(--held);
 }
 
-.bar .free {
+.breakdown-bar .free {
     background: var(--free);
 }
 
-.breakdown dl {
+.breakdown-figures {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-    gap: 8px;
-    margin: 0 0 16px;
-}
-
-.breakdown dt {
-    font-size: 0.85rem;
-    color: var(--muted);
-}
-
-.breakdown dd {
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    gap: var(--dk-space-2);
     margin: 0;
-    font-size: 1.4rem;
-    font-weight: 600;
 }
 
-.breakdown .reserved dd {
+.breakdown-figures dt {
+    color: var(--dk-muted);
+    font-size: var(--dk-text-caption);
+}
+
+.breakdown-figures dd {
+    margin: 0;
+    font-size: var(--dk-text-heading);
+    font-weight: var(--dk-weight-strong);
+}
+
+.breakdown-figures .reserved dd {
     color: var(--reserved);
 }
 
-.breakdown .held dd {
+.breakdown-figures .held dd {
     color: var(--held);
 }
 
-.breakdown .free dd {
+.breakdown-figures .free dd {
     color: var(--free);
 }
 
-.actions,
-.row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: end;
-    gap: 8px;
-}
-
+/* The quantity takes a few figures, so its field, inside this, is no wider than they need. */
 .quantity {
-    display: grid;
-    font-size: 0.85rem;
-    color: var(--muted);
+    --dk-field-measure: 8rem;
 }
 
-.quantity input {
-    font: inherit;
-    width: 88px;
-    padding: 7px 10px;
-    border-radius: 8px;
-    border: 1px solid var(--control);
-    background: var(--bg);
-    color: var(--text);
+/* The ledger: a unit taken away and one given back, and the newest entry as it arrives. */
+.ledger-minus {
+    color: var(--reserved);
 }
 
-.open {
-    list-style: none;
-    padding: 0;
-    margin: 16px 0 0;
-    display: grid;
-    gap: 8px;
-}
-
-.open li {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-}
-
-.open li span {
-    flex: 1 1 220px;
-}
-
-.reports {
-    list-style: none;
-    padding: 0;
-    margin: 16px 0;
-    display: grid;
-    gap: 8px;
-}
-
-.reports li,
-.answer {
-    border-radius: 8px;
-    padding: 10px 12px;
-}
-
-.reports p,
-.answer p {
-    margin: 0;
-}
-
-.ok {
-    background: var(--ok-bg);
-}
-
-.refused {
-    background: var(--refused-bg);
-}
-
-.refused p {
-    color: var(--refused);
-}
-
-.info {
-    background: var(--info-bg);
-}
-
-.reports li:not(:first-child) {
-    opacity: 0.7;
-}
-
-.ledger .table {
-    overflow-x: auto;
-}
-
-.ledger table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.9rem;
-}
-
-.ledger th,
-.ledger td {
-    text-align: left;
-    padding: 6px 8px;
-    border-bottom: 1px solid var(--line);
-    white-space: nowrap;
-}
-
-.ledger th {
-    color: var(--muted);
-    font-weight: 500;
+.ledger-plus {
+    color: var(--free);
 }
 
 .ledger tbody tr:first-child {
     animation: arrive 1.2s ease-out;
 }
 
-.ledger .minus {
-    color: var(--reserved);
-}
-
-.ledger .plus {
-    color: var(--free);
-}
-
 @keyframes arrive {
     from {
-        background: var(--info-bg);
+        background: var(--dk-highlight);
     }
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .ledger tbody tr:first-child {
-        animation: none;
-    }
-}
-
-.attempts {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: 16px;
-}
-
-.attempts article {
-    display: grid;
-    align-content: start;
-    gap: 8px;
-}
-
-.attempts article p {
-    margin: 0;
-    color: var(--muted);
-    font-size: 0.9rem;
-}
-
-.attempts article > button {
-    justify-self: start;
-}
-
-.answer.refused p,
-.answer.ok p,
-.answer.info p {
-    color: var(--text);
-}
-
-details summary {
-    cursor: pointer;
-    color: var(--muted);
-    font-size: 0.85rem;
-    margin-top: 6px;
-}
-
-.live-intro {
-    margin: 32px 0 12px;
-}
-
-.tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin: 12px 0 4px;
-}
-
+/* The race: each buyer's lane and the ledger's, beside one another where they fit. */
 .lanes {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-    gap: 12px;
-    margin: 12px 0;
+    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    gap: var(--dk-space-3);
 }
 
 .lane {
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    padding: 12px;
+    padding: var(--dk-space-3);
+    border: 1px solid var(--dk-line);
+    border-radius: var(--dk-radius-large);
 }
 
-.lane p {
+.lane h3,
+.lane p,
+.lane ul {
     margin: 0;
 }
 
+.lane ul {
+    list-style: none;
+    padding: 0;
+}
+
 .lane.active {
-    border-color: var(--accent);
-    box-shadow: inset 0 0 0 1px var(--accent);
+    border-color: var(--dk-accent);
+    box-shadow: inset 0 0 0 1px var(--dk-accent);
 }
 
 .lane.committed p {
@@ -525,51 +145,35 @@ details summary {
 
 .lane.refused p,
 .lane.aborted p {
-    color: var(--refused);
+    color: var(--dk-danger);
 }
 
 .lane.waiting p {
     color: var(--held);
 }
 
-.lane ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-}
-
+/* The step the race is on: what the buyer does, and the statement it sends. */
 .step {
-    border-radius: 10px;
-    background: var(--bg);
-    padding: 12px;
-    margin-bottom: 12px;
+    padding: var(--dk-space-3);
+    border-radius: var(--dk-radius-large);
+    background: var(--dk-bg);
 }
 
 .step p {
-    margin: 0 0 8px;
+    margin: 0 0 var(--dk-space-2);
 }
 
-.step .counter {
-    color: var(--muted);
-    font-size: 0.85rem;
+.step pre {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 
-.verdict {
-    border-radius: 8px;
-    padding: 10px 12px;
-    margin: 0 0 12px;
-    font-weight: 600;
-}
-
-.footnote {
-    margin: 16px 0 0;
-}
-
+/* The benchmark's charts, as many to a row as fit. */
 .charts {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-    gap: 24px;
-    margin: 16px 0;
+    grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
+    gap: var(--dk-space-5);
 }
 
 .chart {
@@ -578,30 +182,29 @@ details summary {
 
 .chart figcaption {
     display: grid;
-    gap: 4px;
-    margin-bottom: 6px;
+    gap: var(--dk-space-1);
+    margin-bottom: var(--dk-space-2);
 }
 
 .chart-title {
-    font-weight: 600;
-    font-size: 0.95rem;
+    font-weight: var(--dk-weight-strong);
 }
 
 .legend {
     display: flex;
     flex-wrap: wrap;
-    gap: 12px;
-    font-size: 0.85rem;
-    color: var(--muted);
+    gap: var(--dk-space-3);
+    font-size: var(--dk-text-caption);
+    color: var(--dk-muted);
 }
 
 .legend i,
 .tooltip i {
     display: inline-block;
-    width: 10px;
-    height: 10px;
+    width: 0.625rem;
+    height: 0.625rem;
     border-radius: 2px;
-    margin-right: 6px;
+    margin-right: var(--dk-space-2);
     vertical-align: -1px;
 }
 
@@ -617,27 +220,27 @@ details summary {
 }
 
 .chart .grid {
-    stroke: var(--line);
+    stroke: var(--dk-line);
     stroke-width: 1;
 }
 
 .chart .axis {
-    fill: var(--muted);
+    fill: var(--dk-muted);
     font-size: 12px;
 }
 
 .chart .end-label {
-    fill: var(--text);
+    fill: var(--dk-fg);
     font-size: 12px;
 }
 
 .chart .marker {
-    stroke: var(--surface);
+    stroke: var(--dk-surface);
     stroke-width: 2;
 }
 
 .chart .crosshair {
-    stroke: var(--muted);
+    stroke: var(--dk-muted);
     stroke-width: 1;
     stroke-dasharray: 3 3;
 }
@@ -652,165 +255,12 @@ details summary {
     transform: translateX(-50%);
     display: grid;
     gap: 2px;
-    padding: 8px 10px;
-    border-radius: 8px;
-    border: 1px solid var(--line);
-    background: var(--surface);
-    font-size: 0.8rem;
+    padding: var(--dk-space-2) var(--dk-space-3);
+    border-radius: var(--dk-radius-large);
+    border: 1px solid var(--dk-line);
+    background: var(--dk-raised);
+    font-size: var(--dk-text-caption);
     white-space: nowrap;
     pointer-events: none;
-    box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
-}
-
-.findings {
-    margin: 0 0 12px;
-    padding-left: 20px;
-}
-
-.findings li {
-    margin-bottom: 6px;
-}
-
-.benchmark .table {
-    overflow-x: auto;
-}
-
-.benchmark table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.85rem;
-}
-
-.benchmark th,
-.benchmark td {
-    text-align: left;
-    padding: 4px 8px;
-    border-bottom: 1px solid var(--line);
-    white-space: nowrap;
-}
-
-/* The skip link on both pages, out of sight until the keyboard reaches it. */
-.skip {
-    position: absolute;
-    left: 16px;
-    top: -160px;
-    padding: 8px 14px;
-    border: 1px solid var(--control);
-    border-radius: 8px;
-    background: var(--surface);
-    color: var(--text);
-    z-index: 10;
-}
-
-.skip:focus-visible {
-    top: 16px;
-}
-
-/*
- * The explainer at about/: prose at the lede's reading measure, in the
- * page column, with the demo's own steps for type and space.
- */
-.about {
-    max-width: 70ch;
-}
-
-.about-back {
-    margin: 0 0 8px;
-    font-size: 0.9rem;
-}
-
-.about-pitch {
-    margin: 0 0 16px;
-}
-
-.about section {
-    margin-top: 32px;
-    padding-top: 32px;
-    border-top: 1px solid var(--line);
-}
-
-.about h2 {
-    margin: 0 0 12px;
-}
-
-.about h3 {
-    margin: 24px 0 4px;
-}
-
-.about p {
-    margin: 0 0 16px;
-}
-
-.about p:last-child {
-    margin-bottom: 0;
-}
-
-.eyebrow {
-    margin: 0 0 4px;
-    font-size: 0.85rem;
-    color: var(--muted);
-    font-variant-numeric: tabular-nums;
-}
-
-/* The steps stack, one under the next, with the arrow between them saying so. */
-.flow {
-    list-style: none;
-    margin: 16px 0;
-    padding: 0;
-    display: grid;
-    gap: 24px;
-}
-
-.flow li {
-    position: relative;
-    padding: 12px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    font-size: 0.9rem;
-}
-
-.flow li + li::before {
-    content: '\2193' / '';
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: -24px;
-    height: 24px;
-    line-height: 24px;
-    text-align: center;
-    color: var(--muted);
-}
-
-.flow strong {
-    display: block;
-    font-weight: 500;
-}
-
-.flow-note {
-    display: block;
-    margin-top: 4px;
-    color: var(--muted);
-}
-
-/* The demo's button, as a link, for "open the demo". */
-.tour-try {
-    display: inline-block;
-    padding: 8px 14px;
-    border: 1px solid var(--control);
-    border-radius: 8px;
-    background: var(--surface);
-    color: var(--text);
-    font-weight: 500;
-    text-decoration: none;
-}
-
-.tour-try:hover,
-.tour-try:focus-visible {
-    border-color: var(--accent);
-}
-
-/* A link inside running text is told apart by more than its color. */
-.about p a,
-.boot a {
-    text-decoration: underline;
+    box-shadow: var(--dk-shadow-raised);
 }

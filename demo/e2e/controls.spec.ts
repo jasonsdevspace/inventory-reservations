@@ -1,9 +1,10 @@
 import { expect, type Page, test } from '@playwright/test';
 
 /*
- * What a visitor needs to see of the controls. In both themes, each control's edge holds 3:1
- * against what it sits on and against its own fill, and a button that is off is drawn in colors
- * of its own rather than faded to whatever is behind it. In the light theme, each link and
+ * What a visitor needs to see of the controls, drawn by the design kit in the demo's palette. In
+ * both themes, each button's and text field's edge holds 3:1 against what it sits on and against
+ * its own fill, and a button that is off is drawn in colors of its own rather than faded to
+ * whatever is behind it. A radio is drawn by the browser in the accent, with no edge of its own. In the light theme, each link and
  * control the keyboard reaches shows the accent ring.
  *
  * Measured in the page, as the browser draws it. The tests' own types have no DOM, so the
@@ -44,20 +45,35 @@ const MEASURE = `
     };
 `;
 
-/** Each kind of control's weakest edge, against what it sits on or its own fill. */
+/*
+ * Each kind of control's weakest edge, against what it sits on and against its own fill. A control
+ * with no ground of its own takes the ground behind it as its fill. Where its border is transparent
+ * or the color of its fill, as an accent button's is, the fill is its edge, held against what it
+ * sits on. The skip link shows only while it has focus, so its edge is its focus ring then.
+ */
 const weakestEdges = (page: Page) =>
     page.evaluate<Record<string, number>>(`(() => {
         ${MEASURE}
+        const clear = (color) => /rgba\\(.*,\\s*0\\)$/.test(color) || color === 'transparent';
         const weakest = {};
-        for (const element of document.querySelectorAll('button, input, .skip, .tour-try')) {
+        const controls = "button, input:not([type='radio']), .dk-skip, a.dk-button";
+        for (const element of document.querySelectorAll(controls)) {
+            const skip = element.classList.contains('dk-skip');
+            if (skip) element.focus();
             const style = getComputedStyle(element);
-            if (style.display === 'none' || element.disabled) continue;
+            const off = element.disabled || element.getAttribute('aria-disabled') === 'true';
+            if (style.display === 'none' || off) continue;
             const kind = element.className ? '.' + element.className.split(' ')[0] : '';
             const name = element.tagName.toLowerCase() + kind;
-            const edge = Math.min(
-                contrast(style.borderTopColor, behind(element)),
-                contrast(style.borderTopColor, style.backgroundColor)
-            );
+            const ground = behind(element);
+            const fill = clear(style.backgroundColor) ? ground : style.backgroundColor;
+            const border = style.borderTopColor;
+            const edge = skip
+                ? contrast(style.outlineColor, ground)
+                : clear(border) || border === fill
+                  ? contrast(fill, ground)
+                  : Math.min(contrast(border, ground), contrast(border, fill));
+            if (skip) element.blur();
             weakest[name] = Math.min(weakest[name] ?? Infinity, Math.round(edge * 100) / 100);
         }
         return weakest;
@@ -77,7 +93,7 @@ for (const theme of THEMES) {
         // The explainer's button to open the demo is a link drawn as a button.
         await page.goto('./about/');
         const about = await weakestEdges(page);
-        expect(about).toHaveProperty(['a.tour-try']);
+        expect(about).toHaveProperty(['a.dk-button']);
         const weak = Object.entries({ ...demo, ...about }).filter(([, edge]) => edge < 3);
         expect(weak).toEqual([]);
     });
@@ -87,17 +103,20 @@ for (const theme of THEMES) {
         const race = page.getByRole('region', { name: 'Two buyers, one unit' });
         const next = race.getByRole('button', { name: 'Next step' });
         for (let step = 0; step < 8 && (await next.isEnabled()); step += 1) await next.click();
-        await expect(next).toBeDisabled();
+        await expect(next).toHaveAttribute('aria-disabled', 'true');
         const off = await page.evaluate<
             { label: string; opacity: string; text: number }[]
         >(`(() => {
             ${MEASURE}
-            return [...document.querySelectorAll('button:disabled')].map((button) => {
+            return [...document.querySelectorAll('button[aria-disabled="true"]')].map((button) => {
                 const style = getComputedStyle(button);
+                const ground = /rgba\\(.*,\\s*0\\)$/.test(style.backgroundColor)
+                    ? behind(button)
+                    : style.backgroundColor;
                 return {
                     label: button.textContent.trim(),
                     opacity: style.opacity,
-                    text: contrast(style.color, style.backgroundColor),
+                    text: contrast(style.color, ground),
                 };
             });
         })()`);
@@ -116,7 +135,7 @@ test('rings every link and control the keyboard reaches, in the accent color', a
     test.skip(isMobile, 'a phone has no keyboard focus to show');
     await visitIn(page, 'light');
     const accent = await page.evaluate<string>(
-        `getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()`
+        `getComputedStyle(document.documentElement).getPropertyValue('--dk-accent').trim()`
     );
     const accentRgb = await page.evaluate<string>(`(() => {
         const probe = document.createElement('i');
@@ -158,4 +177,32 @@ test('lets the keyboard skip past the strip to the demo', async ({ page, isMobil
     await expect(skip).toBeInViewport();
     await skip.press('Enter');
     await expect(page.locator('#main-content')).toBeFocused();
+});
+
+/*
+ * A disclosure's summary and a link that stands alone, rather than inside a sentence, are targets
+ * at least 24 pixels tall, as WCAG asks of a small target. A link inside a sentence keeps its line.
+ */
+test('makes every summary and standalone link a target at least 24px tall', async ({ page }) => {
+    const heights = (selector: string) =>
+        page.evaluate<[string, number][]>(
+            `[...document.querySelectorAll(${JSON.stringify(selector)})].map((element) => [
+                element.textContent.trim(),
+                element.getBoundingClientRect().height,
+            ])`
+        );
+    await page.goto('.');
+    await expect(
+        page.getByRole('region', { name: 'Run the service' }).getByRole('region', {
+            name: 'Working with DEMO-1',
+        })
+    ).toBeVisible({ timeout: 60_000 });
+    await page.getByRole('button', { name: 'Place an order' }).click();
+    await expect(page.getByText('What the store returned')).toBeVisible();
+    const demo = await heights('summary, .dk-pill');
+    await page.goto('./about/');
+    const about = await heights('.dk-explainer-header a, main > p > a.dk-button');
+    expect(demo.length).toBeGreaterThan(2);
+    expect(about.length).toBe(2);
+    expect([...demo, ...about].filter(([, height]) => height < 24)).toEqual([]);
 });
