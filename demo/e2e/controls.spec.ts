@@ -2,10 +2,10 @@ import { expect, type Page, test } from '@playwright/test';
 
 /*
  * What a visitor needs to see of the controls, drawn by the design kit in the demo's palette. In
- * both themes, each button's and text field's edge holds 3:1 against what it sits on and against
- * its own fill, and a button that is off is drawn in colors of its own rather than faded to
- * whatever is behind it. A radio is drawn by the browser in the accent, with no edge of its own. In the light theme, each link and
- * control the keyboard reaches shows the accent ring.
+ * both themes, each button's, text field's and radio's edge holds 3:1 against what it sits on and
+ * against its own fill, and a button that is off is drawn in colors of its own rather than faded
+ * to whatever is behind it. In the light theme, each link and control the keyboard reaches shows
+ * the accent ring.
  *
  * Measured in the page, as the browser draws it. The tests' own types have no DOM, so the
  * measuring is written as the page's script.
@@ -56,6 +56,8 @@ const weakestEdges = (page: Page) =>
         ${MEASURE}
         const clear = (color) => /rgba\\(.*,\\s*0\\)$/.test(color) || color === 'transparent';
         const weakest = {};
+        // A radio is drawn by the browser, with no border the page can read, so its edge is
+        // measured from the picture of it below.
         const controls = "button, input:not([type='radio']), .dk-skip, a.dk-button";
         for (const element of document.querySelectorAll(controls)) {
             const skip = element.classList.contains('dk-skip');
@@ -79,6 +81,42 @@ const weakestEdges = (page: Page) =>
         return weakest;
     })()`);
 
+/*
+ * Each radio's edge, as the browser paints it, since a radio's ring and its fill when chosen are
+ * drawn by the browser and no style the page can read gives their color. The radio's picture is
+ * read pixel by pixel, and its edge is the pixel that stands furthest from the ground it sits on.
+ * Smoothing only blends the edge toward that ground, so the figure never reads above the color the
+ * browser drew.
+ */
+const radioEdges = async (page: Page) => {
+    const radios = await page.locator("input[type='radio']").all();
+    const edges: Record<string, number> = {};
+    for (const [index, radio] of radios.entries()) {
+        const picture = (await radio.screenshot()).toString('base64');
+        const name = `radio ${(await radio.getAttribute('value')) ?? String(index)}`;
+        edges[name] = await page.evaluate<number>(`(async () => {
+            ${MEASURE}
+            const image = new Image();
+            image.src = 'data:image/png;base64,${picture}';
+            await image.decode();
+            const canvas = document.createElement('canvas');
+            canvas.width = image.width;
+            canvas.height = image.height;
+            const context = canvas.getContext('2d');
+            context.drawImage(image, 0, 0);
+            const { data } = context.getImageData(0, 0, image.width, image.height);
+            const ground = behind(document.querySelectorAll("input[type='radio']")[${index}]);
+            let edge = 1;
+            for (let at = 0; at < data.length; at += 4) {
+                const pixel = 'rgb(' + data[at] + ', ' + data[at + 1] + ', ' + data[at + 2] + ')';
+                edge = Math.max(edge, contrast(pixel, ground));
+            }
+            return Math.round(edge * 100) / 100;
+        })()`);
+    }
+    return edges;
+};
+
 for (const theme of THEMES) {
     test(`draws every button's and field's edge at 3:1 or more in the ${theme} theme`, async ({
         page,
@@ -90,11 +128,16 @@ for (const theme of THEMES) {
             })
         ).toBeVisible({ timeout: 60_000 });
         const demo = await weakestEdges(page);
+        const radios = await radioEdges(page);
+        // The merchant and the product are each a set of radios, one of them chosen.
+        expect(Object.keys(radios).length).toBeGreaterThan(3);
         // The explainer's button to open the demo is a link drawn as a button.
         await page.goto('./about/');
         const about = await weakestEdges(page);
         expect(about).toHaveProperty(['a.dk-button']);
-        const weak = Object.entries({ ...demo, ...about }).filter(([, edge]) => edge < 3);
+        const weak = Object.entries({ ...demo, ...radios, ...about }).filter(
+            ([, edge]) => edge < 3
+        );
         expect(weak).toEqual([]);
     });
 

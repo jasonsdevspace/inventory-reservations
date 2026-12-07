@@ -59,6 +59,8 @@ describe('whose demo this is', () => {
             { href: REPO_URL, current: undefined, words: 'Source on GitHub' },
         ]);
         expect(strip).toContain('aria-label="Portfolio"');
+        // Each link opens in the same tab, as every link on the page does.
+        expect(strip).not.toContain('target=');
         expect(html.indexOf('class="dk-skip"')).toBeLessThan(html.indexOf('class="dk-strip"'));
         expect(html.indexOf('class="dk-strip"')).toBeLessThan(html.indexOf('<main'));
     });
@@ -117,6 +119,12 @@ describe('the explainer', () => {
             expect(links(written)).toEqual(links(drawn));
         });
     }
+
+    it('opens every strip link in the same tab', () => {
+        const strip = piece(aboutHtml, 'nav', 'dk-strip-links');
+        expect(strip).not.toBe('');
+        expect(strip).not.toContain('target=');
+    });
 
     it('sits the strip in the kit strip, after the skip link and before the page', () => {
         expect(aboutHtml.indexOf('class="dk-skip"')).toBeLessThan(

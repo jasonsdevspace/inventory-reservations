@@ -26,9 +26,10 @@ const EXTERNALIZED_FOR_PGLITE = new RegExp(
 );
 const VITES_OWN = new Set(['UNRESOLVED_IMPORT', 'CIRCULAR_DEPENDENCY', 'THIS_IS_UNDEFINED']);
 
-const KIT = '/node_modules/@jasonsdevspace/design-kit/';
+// A file in the kit's own dist folder, with no package nested under it.
+const KIT_FILE = /\/node_modules\/@jasonsdevspace\/design-kit\/dist\/(?:(?!node_modules\/)[^"])*$/;
 const USE_CLIENT_IN_KIT =
-    /module level directive "use client" in "[^"]*node_modules\/@jasonsdevspace\/design-kit\//;
+    /module level directive "use client" in "(?:[^"]*\/)?node_modules\/@jasonsdevspace\/design-kit\/dist\/(?:(?!node_modules\/)[^"])*"/;
 
 const fromPglite = (log: Rolldown.RolldownLog): boolean =>
     (log.code === 'EVAL' && (log.id?.includes(PGLITE) ?? false)) ||
@@ -36,7 +37,7 @@ const fromPglite = (log: Rolldown.RolldownLog): boolean =>
 
 const fromKit = (log: Rolldown.RolldownLog): boolean =>
     log.code === 'MODULE_LEVEL_DIRECTIVE' &&
-    (log.id?.includes(KIT) ?? false) &&
+    KIT_FILE.test(log.id ?? '') &&
     USE_CLIENT_IN_KIT.test(log.message);
 
 // Rolldown's own messages open with their code, so the code is added only when one does not.

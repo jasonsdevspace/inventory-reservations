@@ -55,8 +55,8 @@ system's light or dark setting unless the visitor has chosen a theme on jasonsde
 - In "Two buyers, one unit", the result at the last step is not announced to a screen reader, and
   focus can be lost on that step
   ([#49](https://github.com/jasonsdevspace/inventory-reservations/issues/49)).
-- Under "Try to break it", a result can go unannounced, because its live region appears at the same
-  moment as the result, and pressing again produces the same words, so nothing new is announced
+- Under "Try to break it", each answer's live region is on the page before the first try, but
+  pressing again produces the same words, so a repeat is not announced
   ([#51](https://github.com/jasonsdevspace/inventory-reservations/issues/51)).
 
 ## Reporting a barrier

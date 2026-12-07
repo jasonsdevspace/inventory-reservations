@@ -26,11 +26,20 @@ describe('the build', () => {
         expect(handler).not.toHaveBeenCalled();
     });
 
-    it('fails on "use client" in another package or the demo, and on another kit directive', () => {
+    it('fails on "use client" outside the kit\u2019s own files, and on another kit directive', () => {
         const elsewhere = [
             kitDirective('use client', '/repo/demo/node_modules/some-package/dist/index.js'),
             kitDirective('use client', '/repo/demo/src/ui/App.tsx'),
             kitDirective('use server', KIT_HOOKS),
+            // A package the kit's folder holds is not the kit's own file.
+            kitDirective(
+                'use client',
+                '/repo/demo/node_modules/@jasonsdevspace/design-kit/node_modules/other/dist/index.js'
+            ),
+            kitDirective(
+                'use client',
+                '/repo/demo/node_modules/@jasonsdevspace/design-kit/dist/node_modules/other/index.js'
+            ),
         ];
         for (const log of elsewhere) {
             expect(() => failOnWarning('warn', log, vi.fn()), log.id).toThrow('the build warned');
