@@ -16,7 +16,8 @@ permissions:
 
 # One deploy at a time, and one that has started finishes, since a run canceled after it has handed
 # the demo to Pages would leave the deployment pending. A newer push still replaces a run that is
-# waiting its turn, which loses nothing, since that push deploys and publishes the newer commit.
+# waiting its turn, which can leave a good commit undeployed when the newer one then fails a check,
+# until the next good push deploys and publishes.
 # The group is the branch's own, so a run started by hand from another branch, which runs the
 # checks and deploys and publishes nothing, never takes the place of one queued on main.
 concurrency:
@@ -70,8 +71,8 @@ jobs:
 
     # Names the scanned image once every check on main has passed. Nothing is rebuilt here, the
     # tags point at the digest the image job pushed and scanned. Every passing commit is named for
-    # itself, so the release workflow can release any merge whose checks passed, and main names
-    # the newest of them.
+    # itself, so the release workflow can release any merge whose checks passed, and main names the
+    # commit at the head of main.
     publish:
         name: Publish the scanned image
         # The signed provenance first, so no image is tagged without it.
@@ -97,85 +98,55 @@ jobs:
             - name: Tag the scanned image with its commit
               run: docker buildx imagetools create --tag "$IMAGE:sha-$GITHUB_SHA" "$IMAGE@$DIGEST"
 
-            # The main tag never moves backward. The commit main names now is read from the build
-            # provenance BuildKit attached to its image, and this commit is left out when that one
-            # already holds it, as it does when a run of an older commit is started again after a
-            # newer one has published. A newer commit that failed or was canceled leaves this one
-            # to be named main, and so does an image with no main tag yet. It is read in this job,
-            # as the tag is made, so a job run again reads it afresh.
-            - name: Check the commit is still the newest
-              id: newest
+            # The head check alone, so nothing is installed or built here.
+            - name: Check out the head check
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+                  sparse-checkout: scripts/check-head.sh
+                  sparse-checkout-cone-mode: false
+
+            # Only the commit at the head of main moves the main tag, so a run of an older commit,
+            # started again after a newer one has published, never moves it back. It is read here,
+            # as the tag is made, so a job run again reads it afresh. Any other commit keeps its own
+            # tag and leaves main where it is, with a notice.
+            - name: Check the commit is the head of main
+              id: head
               env:
                   GH_TOKEN: ${{ github.token }}
-              run: |
-                  if docker buildx imagetools inspect "$IMAGE:main" --format '{{json .Provenance}}' > main-provenance.json 2> inspect-error; then
-                      tagged=$(jq -r '[.. | objects | ."vcs:revision" // empty][0] // empty' main-provenance.json)
-                  elif grep -qxF "ERROR: $IMAGE:main: not found" inspect-error; then
-                      tagged=""
-                  else
-                      cat inspect-error >&2
-                      exit 1
-                  fi
-                  status=none
-                  if [ -n "$tagged" ]; then
-                      status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$tagged...$GITHUB_SHA" --jq .status)
-                  fi
-                  case "$status" in
-                      behind | identical)
-                          echo "newest=false" >> "$GITHUB_OUTPUT"
-                          echo "::notice::main already names the image of $tagged, which holds $GITHUB_SHA, so main is not moved."
-                          ;;
-                      *) echo "newest=true" >> "$GITHUB_OUTPUT" ;;
-                  esac
+              run: bash scripts/check-head.sh
 
-            - name: Name the newest image main
-              if: steps.newest.outputs.newest == 'true'
+            - name: Name the image main
+              if: steps.head.outputs.head == 'true'
               run: docker buildx imagetools create --tag "$IMAGE:main" "$IMAGE@$DIGEST"
 
-    # Pages is never moved backward. A commit is left out when the commit Pages serves, read from
-    # the last successful github-pages deployment, already holds it, as it does when a run of an
-    # older commit is started again after a newer one has deployed. A newer commit that failed or
-    # was canceled leaves this one to deploy, and with nothing deployed yet it deploys. The check
-    # is a job of its own, so a commit left out never starts the deploy job and records no
-    # deployment of the github-pages environment.
-    newest:
-        name: Check the commit is still the newest
+    # Only the commit at the head of main is deployed, so a run of an older commit, started again
+    # after a newer one has deployed, never puts its build back. The check is a job of its own with
+    # no environment, so a commit left out never starts the deploy job and records no deployment.
+    head:
+        name: Check the commit is the head of main
         needs: checks
         if: github.ref == 'refs/heads/main'
         runs-on: ubuntu-26.04
         timeout-minutes: 5
         permissions:
             contents: read
-            deployments: read
         outputs:
-            newest: ${{ steps.newest.outputs.newest }}
+            head: ${{ steps.head.outputs.head }}
         steps:
-            - name: Check the commit is still the newest
-              id: newest
+            # The head check alone, so nothing is installed or built here.
+            - name: Check out the head check
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+                  sparse-checkout: scripts/check-head.sh
+                  sparse-checkout-cone-mode: false
+
+            - name: Check the commit is the head of main
+              id: head
               env:
                   GH_TOKEN: ${{ github.token }}
-              run: |
-                  deployments=$(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=github-pages&per_page=30" --jq '.[] | "\(.id) \(.sha)"')
-                  served=""
-                  while read -r id sha; do
-                      [ -n "$id" ] || continue
-                      state=$(gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses?per_page=1" --jq '.[0].state')
-                      if [ "$state" = success ]; then
-                          served=$sha
-                          break
-                      fi
-                  done <<< "$deployments"
-                  status=none
-                  if [ -n "$served" ]; then
-                      status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$served...$GITHUB_SHA" --jq .status)
-                  fi
-                  case "$status" in
-                      behind | identical)
-                          echo "newest=false" >> "$GITHUB_OUTPUT"
-                          echo "::notice::Pages already serves $served, which holds $GITHUB_SHA, so it is not deployed."
-                          ;;
-                      *) echo "newest=true" >> "$GITHUB_OUTPUT" ;;
-                  esac
+              run: bash scripts/check-head.sh
 
     # The browser demo, published to GitHub Pages at /inventory-reservations/
     # once every check has passed on main. A merge that fails a check,
@@ -183,60 +154,42 @@ jobs:
     # Lighthouse audit, is never deployed.
     deploy:
         name: Deploy the demo
-        needs: [checks, newest]
-        if: needs.newest.outputs.newest == 'true'
+        needs: [checks, head]
+        if: needs.head.outputs.head == 'true'
         runs-on: ubuntu-26.04
         timeout-minutes: 10
         permissions:
             contents: read
-            deployments: read
             pages: write
             id-token: write
         environment:
             name: github-pages
             url: ${{ steps.deployment.outputs.page_url }}
         steps:
+            # The head check alone, so nothing is installed or built here.
+            - name: Check out the head check
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+                  sparse-checkout: scripts/check-head.sh
+                  sparse-checkout-cone-mode: false
+
             # The same check again, read as the deploy runs, since "Re-run failed jobs" keeps the
-            # output the check job gave in its first attempt. A deploy job run again after a newer
-            # commit has deployed then leaves that commit in place, with a notice.
-            - name: Check the commit is still the newest
-              id: newest
+            # output the check job gave in its first attempt. A commit that is no longer the head
+            # fails here, so a deploy job run again never records a deployment that did nothing.
+            - name: Check the commit is still the head of main
               env:
                   GH_TOKEN: ${{ github.token }}
-              run: |
-                  deployments=$(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=github-pages&per_page=30" --jq '.[] | "\(.id) \(.sha)"')
-                  served=""
-                  while read -r id sha; do
-                      [ -n "$id" ] || continue
-                      state=$(gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses?per_page=1" --jq '.[0].state')
-                      if [ "$state" = success ]; then
-                          served=$sha
-                          break
-                      fi
-                  done <<< "$deployments"
-                  status=none
-                  if [ -n "$served" ]; then
-                      status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$served...$GITHUB_SHA" --jq .status)
-                  fi
-                  case "$status" in
-                      behind | identical)
-                          echo "newest=false" >> "$GITHUB_OUTPUT"
-                          echo "::notice::Pages already serves $served, which holds $GITHUB_SHA, so it is not deployed."
-                          ;;
-                      *) echo "newest=true" >> "$GITHUB_OUTPUT" ;;
-                  esac
+              run: bash scripts/check-head.sh --fail
 
             - name: Configure Pages
-              if: steps.newest.outputs.newest == 'true'
               uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
             - name: Deploy to GitHub Pages
               id: deployment
-              if: steps.newest.outputs.newest == 'true'
               uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
             - name: Summarize the deploy
-              if: steps.newest.outputs.newest == 'true'
               env:
                   PAGE_URL: ${{ steps.deployment.outputs.page_url }}
               run: |
