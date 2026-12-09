@@ -98,14 +98,6 @@ jobs:
             - name: Tag the scanned image with its commit
               run: docker buildx imagetools create --tag "$IMAGE:sha-$GITHUB_SHA" "$IMAGE@$DIGEST"
 
-            # The head check alone, so nothing is installed or built here.
-            - name: Check out the head check
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-                  sparse-checkout: scripts/check-head.sh
-                  sparse-checkout-cone-mode: false
-
             # Only the commit at the head of main moves the main tag, so a run of an older commit,
             # started again after a newer one has published, never moves it back. It is read here,
             # as the tag is made, so a job run again reads it afresh. Any other commit keeps its own
@@ -114,7 +106,14 @@ jobs:
               id: head
               env:
                   GH_TOKEN: ${{ github.token }}
-              run: bash scripts/check-head.sh
+              run: |
+                  head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" -q .sha)
+                  if [ "$head" = "$GITHUB_SHA" ]; then
+                      echo "head=true" >> "$GITHUB_OUTPUT"
+                  else
+                      echo "head=false" >> "$GITHUB_OUTPUT"
+                      echo "::notice::A newer commit, $head, is on main, so $GITHUB_SHA is left out."
+                  fi
 
             - name: Name the image main
               if: steps.head.outputs.head == 'true'
@@ -134,19 +133,18 @@ jobs:
         outputs:
             head: ${{ steps.head.outputs.head }}
         steps:
-            # The head check alone, so nothing is installed or built here.
-            - name: Check out the head check
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-                  sparse-checkout: scripts/check-head.sh
-                  sparse-checkout-cone-mode: false
-
             - name: Check the commit is the head of main
               id: head
               env:
                   GH_TOKEN: ${{ github.token }}
-              run: bash scripts/check-head.sh
+              run: |
+                  head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" -q .sha)
+                  if [ "$head" = "$GITHUB_SHA" ]; then
+                      echo "head=true" >> "$GITHUB_OUTPUT"
+                  else
+                      echo "head=false" >> "$GITHUB_OUTPUT"
+                      echo "::notice::A newer commit, $head, is on main, so $GITHUB_SHA is left out."
+                  fi
 
     # The browser demo, published to GitHub Pages at /inventory-reservations/
     # once every check has passed on main. A merge that fails a check,
@@ -166,21 +164,23 @@ jobs:
             name: github-pages
             url: ${{ steps.deployment.outputs.page_url }}
         steps:
-            # The head check alone, so nothing is installed or built here.
-            - name: Check out the head check
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-                  sparse-checkout: scripts/check-head.sh
-                  sparse-checkout-cone-mode: false
-
             # The same check again, read as the deploy runs, since "Re-run failed jobs" keeps the
             # output the check job gave in its first attempt. A commit that is no longer the head
             # fails here, so a deploy job run again never records a deployment that did nothing.
+            # It is the check job's block but for the line that fails, which the workflow test
+            # holds.
             - name: Check the commit is still the head of main
               env:
                   GH_TOKEN: ${{ github.token }}
-              run: bash scripts/check-head.sh --fail
+              run: |
+                  head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" -q .sha)
+                  if [ "$head" = "$GITHUB_SHA" ]; then
+                      echo "head=true" >> "$GITHUB_OUTPUT"
+                  else
+                      echo "head=false" >> "$GITHUB_OUTPUT"
+                      echo "::error::A newer commit, $head, is on main, so this run of $GITHUB_SHA deploys nothing."
+                      exit 1
+                  fi
 
             - name: Configure Pages
               uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
