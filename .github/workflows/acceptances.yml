@@ -17,7 +17,7 @@ permissions:
 
 jobs:
     check:
-        name: check
+        name: Check the acceptances
         runs-on: ubuntu-26.04
         timeout-minutes: 10
         permissions:

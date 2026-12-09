@@ -1,19 +1,32 @@
 name: CI
 
+# A push to main runs these checks through the deploy workflow, which calls this one and, once every
+# job passes, signs the image's provenance, publishes the scanned image and deploys the demo, so the
+# checks a pull request runs never sit in a workflow that can deploy or tag an image.
 on:
-    push:
-        branches: [main]
+    # Every pull request, not only those into main, so a pull request stacked on another's branch
+    # is checked before its base merges.
     pull_request:
-        branches: [main]
-    # A deploy by hand, which still runs every check first.
-    workflow_dispatch:
+    # The deploy workflow runs these checks on a push to main and on a deploy by hand, and reads the
+    # image the image job pushed from these outputs.
+    workflow_call:
+        outputs:
+            image-name:
+                description: The image's name in the registry, in lowercase.
+                value: ${{ jobs.image.outputs.name }}
+            image-digest:
+                description: The digest the image was pushed by, when it was pushed.
+                value: ${{ jobs.image.outputs.digest }}
+            image-pushed:
+                description: Whether the image was pushed, true on main and false otherwise.
+                value: ${{ jobs.image.outputs.pushes }}
 
 permissions:
     contents: read
 
-# A newer push to a pull request supersedes the run in progress. A push to
-# main does not: a run that has handed an artifact to Pages and is then
-# canceled leaves the deployment pending, so runs on main wait their turn.
+# A newer push to a pull request supersedes the run in progress. The deploy workflow that calls
+# these checks keeps runs on main to one at a time with a group of its own, so this group cancels
+# nothing for it.
 concurrency:
     group: ci-${{ github.ref }}
     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -190,8 +203,8 @@ jobs:
                       demo/lighthouse-report
                   retention-days: 7
 
-            # The build the browser tests and the audit ran against is the
-            # one the deploy job publishes, so what was checked is what ships.
+            # The build the browser tests and the audit ran against is the one
+            # the deploy workflow publishes, so what was checked is what ships.
             # It is kept as the Pages artifact here rather than in the deploy
             # job, since the Pages deploy can look for an artifact its own job
             # has only just finished before it is listed. Kept a week, so the
@@ -218,9 +231,9 @@ jobs:
     #
     # On main the build is pushed by digest, with its bill of materials and
     # a build provenance attestation attached, and the scan job reads that
-    # pushed image by its digest. It carries no tag until the publish job
-    # below names it, once the scan has passed, so what is published is the
-    # exact bytes that were scanned.
+    # pushed image by its digest. It carries no tag until the deploy
+    # workflow's publish job names it, once the scan has passed, so what is
+    # published is the exact bytes that were scanned.
     image:
         name: Build the image
         runs-on: ubuntu-26.04
@@ -303,45 +316,10 @@ jobs:
                   sbom: true
                   provenance: mode=max
 
-    # A provenance of the pushed image that GitHub writes and signs through Sigstore with this
-    # workflow's own identity, so no key is kept, pushed to the registry beside the image by its
-    # digest. BuildKit's own provenance, attached as the image is built, stays unsigned. The
-    # identity that signs is held here, in a job that runs no action but GitHub's own, rather than
-    # in the image job, where Docker's actions run. A storage record is kept only for a repository
-    # an organization owns, so none is asked for.
-    attest:
-        name: Sign the image's provenance
-        needs: image
-        if: needs.image.outputs.pushes == 'true'
-        runs-on: ubuntu-26.04
-        timeout-minutes: 10
-        permissions:
-            contents: read
-            packages: write
-            id-token: write
-            attestations: write
-        steps:
-            # With the docker command itself, so no action from outside GitHub runs here.
-            # Docker keeps the token in ~/.docker/config.json in plain text and warns so.
-            # That is expected: the provenance step reads the credential from that file,
-            # which a credential helper would hide from it, and the token ends with the job.
-            - name: Sign in to the registry
-              env:
-                  TOKEN: ${{ secrets.GITHUB_TOKEN }}
-              run: printf '%s' "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-
-            - name: Sign the image's provenance
-              uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-              with:
-                  subject-name: ${{ needs.image.outputs.name }}
-                  subject-digest: ${{ needs.image.outputs.digest }}
-                  push-to-registry: true
-                  create-storage-record: false
-
     # The scans, in a job that can only read packages, so no third-party action runs where the
     # registry can be written. On main it reads the image the job above pushed, by digest, so what
-    # the publish job tags is what was scanned. On a pull request it reads the file the job above
-    # wrote.
+    # the deploy workflow's publish job tags is what was scanned. On a pull request it reads the
+    # file the job above wrote.
     scan:
         name: Scan the dependencies and the image
         needs: image
@@ -484,66 +462,3 @@ jobs:
                   name: sbom
                   path: sbom.cdx.json
                   retention-days: 30
-
-    # Names the scanned image once every check on main has passed, as main
-    # and as the commit. Nothing is rebuilt here, the tags point at the
-    # digest the image job pushed and scanned.
-    publish:
-        name: Publish the scanned image
-        # The signed provenance first, so no image is tagged without it.
-        needs: [verify, demo, image, attest, scan]
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        runs-on: ubuntu-26.04
-        timeout-minutes: 10
-        permissions:
-            packages: write
-        steps:
-            - name: Sign in to the registry
-              uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-              with:
-                  registry: ghcr.io
-                  username: ${{ github.actor }}
-                  password: ${{ secrets.GITHUB_TOKEN }}
-
-            # A tag is a registry operation, which the runner's own builder does.
-            - name: Tag the scanned image
-              env:
-                  IMAGE: ${{ needs.image.outputs.name }}
-                  DIGEST: ${{ needs.image.outputs.digest }}
-              run: |
-                  docker buildx imagetools create \
-                      --tag "$IMAGE:main" \
-                      --tag "$IMAGE:sha-$GITHUB_SHA" \
-                      "$IMAGE@$DIGEST"
-
-    # The browser demo, published to GitHub Pages at /inventory-reservations/
-    # once the verify and demo jobs have passed on main. The image job does
-    # not hold it back, since the page does not run the image. A merge that fails a check,
-    # including the tests against Postgres, the browser tests and the
-    # Lighthouse audit, is never deployed.
-    deploy:
-        name: Deploy the demo
-        needs: [verify, demo]
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        runs-on: ubuntu-26.04
-        timeout-minutes: 10
-        permissions:
-            pages: write
-            id-token: write
-        environment:
-            name: github-pages
-            url: ${{ steps.deployment.outputs.page_url }}
-        steps:
-            - name: Configure Pages
-              uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-
-            - name: Deploy to GitHub Pages
-              id: deployment
-              uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
-
-            - name: Summarize the deploy
-              env:
-                  PAGE_URL: ${{ steps.deployment.outputs.page_url }}
-              run: |
-                  commit="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA"
-                  printf '### Deployed\n\n%s, from [`%s`](%s).\n' "$PAGE_URL" "${GITHUB_SHA:0:7}" "$commit" >> "$GITHUB_STEP_SUMMARY"

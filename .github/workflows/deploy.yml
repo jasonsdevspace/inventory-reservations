@@ -1,0 +1,201 @@
+name: Deploy
+
+# Signs the image's provenance, publishes the scanned image and deploys the demo to GitHub Pages at
+# /inventory-reservations/ from each push to main, or by hand from main, once every check CI runs
+# has passed on that commit, so a merge that fails a check is never published or deployed. CI is
+# called from here rather than holding these jobs itself, so the checks every pull request runs
+# never sit in a workflow that can write packages or deploy.
+on:
+    push:
+        branches: [main]
+    # A deploy by hand, which still runs every check first.
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+# One deploy at a time, and one that has started finishes, since a run canceled after it has handed
+# the demo to Pages would leave the deployment pending. A newer push still replaces a run that is
+# waiting its turn, which can leave a good commit undeployed, and the image's main tag on an older
+# commit, when the newer one then fails a check, until the next good push deploys and publishes.
+# The group is the branch's own, so a run started by hand from another branch, which runs the
+# checks and deploys and publishes nothing, never takes the place of one queued on main.
+concurrency:
+    group: deploy-${{ github.ref }}
+    cancel-in-progress: false
+
+jobs:
+    # The image job in CI pushes the image on main, so the checks are granted writing packages,
+    # which only that job asks for.
+    checks:
+        name: Run the checks
+        uses: ./.github/workflows/ci.yml
+        permissions:
+            contents: read
+            packages: write
+
+    # A provenance of the pushed image that GitHub writes and signs through Sigstore with this
+    # workflow's own identity, so no key is kept, pushed to the registry beside the image by its
+    # digest. BuildKit's own provenance, attached as the image is built, stays unsigned. The
+    # identity that signs is held here, in a job that runs no action but GitHub's own, rather than
+    # in the image job, where Docker's actions run. A storage record is kept only for a repository
+    # an organization owns, so none is asked for.
+    attest:
+        name: Sign the image's provenance
+        needs: checks
+        if: needs.checks.outputs.image-pushed == 'true'
+        runs-on: ubuntu-26.04
+        timeout-minutes: 10
+        permissions:
+            contents: read
+            packages: write
+            id-token: write
+            attestations: write
+        steps:
+            # With the docker command itself, so no action from outside GitHub runs here.
+            # Docker keeps the token in ~/.docker/config.json in plain text and warns so.
+            # That is expected: the provenance step reads the credential from that file,
+            # which a credential helper would hide from it, and the token ends with the job.
+            - name: Sign in to the registry
+              env:
+                  TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              run: printf '%s' "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+            - name: Sign the image's provenance
+              uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+              with:
+                  subject-name: ${{ needs.checks.outputs.image-name }}
+                  subject-digest: ${{ needs.checks.outputs.image-digest }}
+                  push-to-registry: true
+                  create-storage-record: false
+
+    # Names the scanned image once every check on main has passed. Nothing is rebuilt here, the
+    # tags point at the digest the image job pushed and scanned. Every passing commit is named for
+    # itself, so the release workflow can release any merge whose checks passed, and main names the
+    # commit at the head of main.
+    publish:
+        name: Publish the scanned image
+        # The signed provenance first, so no image is tagged without it.
+        needs: [checks, attest]
+        if: github.ref == 'refs/heads/main'
+        runs-on: ubuntu-26.04
+        timeout-minutes: 10
+        permissions:
+            contents: read
+            packages: write
+        env:
+            IMAGE: ${{ needs.checks.outputs.image-name }}
+            DIGEST: ${{ needs.checks.outputs.image-digest }}
+        steps:
+            - name: Sign in to the registry
+              uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+              with:
+                  registry: ghcr.io
+                  username: ${{ github.actor }}
+                  password: ${{ secrets.GITHUB_TOKEN }}
+
+            # A tag is a registry operation, which the runner's own builder does.
+            - name: Tag the scanned image with its commit
+              run: docker buildx imagetools create --tag "$IMAGE:sha-$GITHUB_SHA" "$IMAGE@$DIGEST"
+
+            # Only the commit at the head of main moves the main tag, so a run of an older commit,
+            # started again after a newer one has published, never moves it back. It is read here,
+            # as the tag is made, so a job run again reads it afresh. Any other commit keeps its own
+            # tag and leaves main where it is, with a notice.
+            - name: Check the commit is the head of main
+              id: head
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" -q .sha)
+                  if [ "$head" = "$GITHUB_SHA" ]; then
+                      echo "head=true" >> "$GITHUB_OUTPUT"
+                  else
+                      echo "head=false" >> "$GITHUB_OUTPUT"
+                      echo "::notice::A newer commit, $head, is on main, so $GITHUB_SHA is left out."
+                  fi
+
+            - name: Name the image main
+              if: steps.head.outputs.head == 'true'
+              run: docker buildx imagetools create --tag "$IMAGE:main" "$IMAGE@$DIGEST"
+
+    # Only the commit at the head of main is deployed, so a run of an older commit, started again
+    # after a newer one has deployed, never puts its build back. The check is a job of its own with
+    # no environment, so a commit left out never starts the deploy job and records no deployment.
+    head:
+        name: Check the commit is the head of main
+        needs: checks
+        if: github.ref == 'refs/heads/main'
+        runs-on: ubuntu-26.04
+        timeout-minutes: 5
+        permissions:
+            contents: read
+        outputs:
+            head: ${{ steps.head.outputs.head }}
+        steps:
+            - name: Check the commit is the head of main
+              id: head
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" -q .sha)
+                  if [ "$head" = "$GITHUB_SHA" ]; then
+                      echo "head=true" >> "$GITHUB_OUTPUT"
+                  else
+                      echo "head=false" >> "$GITHUB_OUTPUT"
+                      echo "::notice::A newer commit, $head, is on main, so $GITHUB_SHA is left out."
+                  fi
+
+    # The browser demo, published to GitHub Pages at /inventory-reservations/
+    # once every check has passed on main. A merge that fails a check,
+    # including the tests against Postgres, the browser tests and the
+    # Lighthouse audit, is never deployed.
+    deploy:
+        name: Deploy the demo
+        needs: [checks, head]
+        if: needs.head.outputs.head == 'true'
+        runs-on: ubuntu-26.04
+        timeout-minutes: 10
+        permissions:
+            contents: read
+            pages: write
+            id-token: write
+        environment:
+            name: github-pages
+            url: ${{ steps.deployment.outputs.page_url }}
+        steps:
+            # The same check again, read as the deploy runs, since "Re-run failed jobs" keeps the
+            # output the check job gave in its first attempt, and a merge can land after that job
+            # has run. A commit that is no longer the head is left out with a notice, and every step
+            # after this one waits on it. The job may then leave an empty github-pages record in the
+            # history, which nothing reads. It is the check job's block, which the workflow test
+            # holds.
+            - name: Check the commit is still the head of main
+              id: head
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" -q .sha)
+                  if [ "$head" = "$GITHUB_SHA" ]; then
+                      echo "head=true" >> "$GITHUB_OUTPUT"
+                  else
+                      echo "head=false" >> "$GITHUB_OUTPUT"
+                      echo "::notice::A newer commit, $head, is on main, so $GITHUB_SHA is left out."
+                  fi
+
+            - name: Configure Pages
+              if: steps.head.outputs.head == 'true'
+              uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+
+            - name: Deploy to GitHub Pages
+              id: deployment
+              if: steps.head.outputs.head == 'true'
+              uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+            - name: Summarize the deploy
+              if: steps.head.outputs.head == 'true'
+              env:
+                  PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+              run: |
+                  commit="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA"
+                  printf '### Deployed\n\n%s, from [`%s`](%s).\n' "$PAGE_URL" "${GITHUB_SHA:0:7}" "$commit" >> "$GITHUB_STEP_SUMMARY"

@@ -361,10 +361,11 @@ phone with an axe audit on each visit, and audits it with Lighthouse: accessibil
 hundred and search ninety, and the page has to stay inside budgets for its paint, layout shift and
 the bytes it ships. The performance score is reported rather than gated, since Postgres starting in
 the page counts as blocking time. The build those checks ran against is the one the deploy
-publishes. Nothing here needs the Postgres container, since the demo starts its own in the page. The
-browser tests and the audit write what they found to the run's page on GitHub: the tests' totals and
-any that failed, and each page's figures against the gates. Every job runs on a named Ubuntu image
-within a time limit, which `scripts/workflows.test.ts` holds.
+publishes, and the deploy waits for every check, the image build and its scan among them, so a merge
+that fails any check is never deployed. Nothing here needs the Postgres container, since the demo
+starts its own in the page. The browser tests and the audit write what they found to the run's page
+on GitHub: the tests' totals and any that failed, and each page's figures against the gates. Every
+job runs on a named Ubuntu image within a time limit, which `scripts/workflows.test.ts` holds.
 
 </details>
 
@@ -390,8 +391,8 @@ within a time limit, which `scripts/workflows.test.ts` holds.
 
 ### Check the image
 
-CI builds the image the service ships as on every run, scans it, and publishes from main only the
-image it scanned.
+CI builds the image the service ships as on every run and scans it, and the deploy workflow
+publishes from main only the image CI scanned.
 
 <details>
 <summary>What CI checks on the image</summary>
@@ -419,12 +420,12 @@ at `ghcr.io/jasonsdevspace/inventory-reservations`, so what is published is exac
 scanned.
 
 Pushing a version tag such as `v0.5.0` releases that version. The release workflow checks the tag
-against `package.json` and [the changelog](CHANGELOG.md), and finds the image CI published for that
-commit, which exists only once every check on main has passed. It scans that image again against the
-day's vulnerability data, in a job that can only read packages, gives it the version as its tag in a
-job that can write packages alone, and creates a release on GitHub with the changelog entry as its
-notes and the image's own bill of materials attached, in a job that can write the repository alone.
-The run's page names the release, the image and its digest.
+against `package.json` and [the changelog](CHANGELOG.md), and finds the image the deploy workflow
+published for that commit, which it publishes only once every check on main has passed. It scans
+that image again against the day's vulnerability data, in a job that can only read packages, gives
+it the version as its tag in a job that can write packages alone, and creates a release on GitHub
+with the changelog entry as its notes and the image's own bill of materials attached, in a job that
+can write the repository alone. The run's page names the release, the image and its digest.
 
 </details>
 

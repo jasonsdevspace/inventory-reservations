@@ -125,11 +125,16 @@ describe('the workflows', () => {
         expect(workflows.get('.github/workflows/ci.yml') ?? '').toMatch(/uses: actions\/checkout@/);
     });
 
-    it('name each CI job for what it does, in plain words rather than its id', () => {
-        const unnamed = jobsOf(workflows.get('.github/workflows/ci.yml') ?? '')
-            .map(({ id, body }) => ({ id, name: /^ {8}name: *(.+?) *$/m.exec(body)?.[1] ?? '' }))
-            .filter(({ id, name }) => name === '' || name === id || !/\s/.test(name))
-            .map(({ id }) => id);
+    it('name each job for what it does, in plain words rather than its id, in every workflow', () => {
+        const unnamed = [...workflows].flatMap(([path, text]) =>
+            jobsOf(text)
+                .map(({ id, body }) => ({
+                    id,
+                    name: /^ {8}name: *(.+?) *$/m.exec(body)?.[1] ?? '',
+                }))
+                .filter(({ id, name }) => name === '' || name === id || !/\s/.test(name))
+                .map(({ id }) => `${path} ${id}`)
+        );
         expect(jobsOf(workflows.get('.github/workflows/ci.yml') ?? '').length).toBeGreaterThan(0);
         expect(unnamed).toEqual([]);
     });
@@ -170,21 +175,24 @@ describe('the workflows', () => {
         expect(outsideActionsWhereWritable(release, new Set())).toEqual([]);
     });
 
-    it('run no third-party action in a CI job that can write, but the build actions a push needs', () => {
+    it('run no third-party action in a CI or deploy job that can write, but the build actions a push needs', () => {
         // Docker's own actions to set up the builder, sign in and build, which pushing the image
         // takes. Any other action from outside GitHub runs where nothing can be written.
-        const ci = workflows.get('.github/workflows/ci.yml') ?? '';
-        expect(jobsOf(ci).length).toBeGreaterThan(0);
-        expect(
-            outsideActionsWhereWritable(
-                ci,
-                new Set([
-                    'docker/setup-buildx-action',
-                    'docker/login-action',
-                    'docker/build-push-action',
-                ])
-            )
-        ).toEqual([]);
+        for (const path of ['.github/workflows/ci.yml', '.github/workflows/deploy.yml']) {
+            const text = workflows.get(path) ?? '';
+            expect(jobsOf(text).length, path).toBeGreaterThan(0);
+            expect(
+                outsideActionsWhereWritable(
+                    text,
+                    new Set([
+                        'docker/setup-buildx-action',
+                        'docker/login-action',
+                        'docker/build-push-action',
+                    ])
+                ),
+                path
+            ).toEqual([]);
+        }
     });
 
     it('find every action and every writing job, however they are written', () => {
@@ -297,6 +305,7 @@ const uncommented = (text: string): string => text.replace(/^\s*#.*$/gm, '');
 
 describe('the image and its release', () => {
     const ci = workflows.get('.github/workflows/ci.yml') ?? '';
+    const deploy = workflows.get('.github/workflows/deploy.yml') ?? '';
     const release = workflows.get('.github/workflows/release.yml') ?? '';
 
     /** The lines of a block of permissions, one grant each, as `name: access`. */
@@ -354,14 +363,22 @@ describe('the image and its release', () => {
     });
 
     it('signs a provenance of the image CI pushes, by its digest, in a job that runs only GitHub actions', () => {
-        const attest = jobsOf(ci).find(({ id }) => id === 'attest')?.body ?? '';
-        expect(attest).toMatch(/^ {8}needs: image\s*$/m);
-        expect(attest).toMatch(/^ {8}if: needs\.image\.outputs\.pushes == 'true'\s*$/m);
+        const attest = jobsOf(deploy).find(({ id }) => id === 'attest')?.body ?? '';
+        expect(attest).toMatch(/^ {8}needs: checks\s*$/m);
+        expect(attest).toMatch(/^ {8}if: needs\.checks\.outputs\.image-pushed == 'true'\s*$/m);
+        // The checks hand on the image job's own outputs.
+        expect(ci).toMatch(/^ {16}value: \$\{\{ jobs\.image\.outputs\.name \}\}\s*$/m);
+        expect(ci).toMatch(/^ {16}value: \$\{\{ jobs\.image\.outputs\.digest \}\}\s*$/m);
+        expect(ci).toMatch(/^ {16}value: \$\{\{ jobs\.image\.outputs\.pushes \}\}\s*$/m);
         const step = stepsOf(attest).find(({ text }) =>
             /uses: actions\/attest@[0-9a-f]{40}\b/.test(text)
         )?.text;
-        expect(step).toMatch(/^\s+subject-name: \$\{\{ needs\.image\.outputs\.name \}\}\s*$/m);
-        expect(step).toMatch(/^\s+subject-digest: \$\{\{ needs\.image\.outputs\.digest \}\}\s*$/m);
+        expect(step).toMatch(
+            /^\s+subject-name: \$\{\{ needs\.checks\.outputs\.image-name \}\}\s*$/m
+        );
+        expect(step).toMatch(
+            /^\s+subject-digest: \$\{\{ needs\.checks\.outputs\.image-digest \}\}\s*$/m
+        );
         expect(step).toMatch(/^\s+push-to-registry: true\s*$/m);
         // A storage record is kept only for a repository an organization owns.
         expect(step).toMatch(/^\s+create-storage-record: false\s*$/m);
@@ -370,12 +387,16 @@ describe('the image and its release', () => {
                 .map((match) => match[1] ?? '')
                 .filter((ref) => !ref.startsWith('actions/'))
         ).toEqual([]);
-        expect(holding(ci, 'attestations: write')).toEqual(['attest']);
-        expect(holding(ci, 'id-token: write').filter((id) => id !== 'deploy')).toEqual(['attest']);
+        expect(holding(deploy, 'attestations: write')).toEqual(['attest']);
+        expect(holding(deploy, 'id-token: write').filter((id) => id !== 'deploy')).toEqual([
+            'attest',
+        ]);
+        expect(holding(ci, 'attestations: write')).toEqual([]);
+        expect(holding(ci, 'id-token: write')).toEqual([]);
         expect(holding(release, 'attestations: write')).toEqual([]);
         expect(holding(release, 'id-token: write')).toEqual([]);
         // No image is tagged as passing without its signed provenance.
-        expect(jobsOf(ci).find(({ id }) => id === 'publish')?.body ?? '').toMatch(
+        expect(jobsOf(deploy).find(({ id }) => id === 'publish')?.body ?? '').toMatch(
             /^ {8}needs: \[[^\]]*\battest\b[^\]]*\]\s*$/m
         );
     });
@@ -489,13 +510,39 @@ describe('what reaches a script', () => {
     });
 });
 
-describe("the demo's deploy", () => {
+/** A head check's script, line by line, failing loudly on a step that has no `run: |` block. */
+const headBlockOf = (step: string): string => {
+    const at = step.indexOf('run: |');
+    if (at < 0) throw new Error(`a head check with no run block: ${step.split('\n')[0] ?? ''}`);
+    return step
+        .slice(at + 'run: |'.length)
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => line !== '')
+        .join('\n');
+};
+
+describe("the demo's deploy and the image's publish", () => {
     const ci = workflows.get('.github/workflows/ci.yml') ?? '';
     const jobs = jobsOf(ci);
+    const deployJobs = jobsOf(workflows.get('.github/workflows/deploy.yml') ?? '');
+    /** A job of the deploy workflow, by its id. */
+    const deployJob = (id: string) => deployJobs.find((job) => job.id === id)?.body ?? '';
+    const HEAD_NEEDS = /^ {8}needs: checks\s*$/m;
+    const DEPLOY_NEEDS = /^ {8}needs: \[checks, head\]\s*$/m;
+    const DEPLOY_PERMISSIONS =
+        /^ {8}permissions:\n {12}contents: read\n {12}pages: write\n {12}id-token: write\n(?! {12})/m;
+    const DEPLOY_TRIGGERS = ['push', 'workflow_dispatch'];
+    const DEPLOY_CHAIN: [string, RegExp][] = [
+        ['deploy', DEPLOY_NEEDS],
+        ['head', HEAD_NEEDS],
+        ['attest', /^ {8}needs: checks\s*$/m],
+        ['publish', /^ {8}needs: \[checks, attest\]\s*$/m],
+    ];
 
     it('keeps the checked build as the Pages artifact in the browser tests job, and deploys only that', () => {
         const demo = jobs.find(({ id }) => id === 'demo')?.body ?? '';
-        const deploy = jobs.find(({ id }) => id === 'deploy')?.body ?? '';
+        const deploy = deployJobs.find(({ id }) => id === 'deploy')?.body ?? '';
         // The Pages deploy can look for an artifact its own job has only just finished before it
         // is listed, so the artifact is made in the job that checked the build, and the deploy
         // job run again alone finds the one it kept.
@@ -507,9 +554,100 @@ describe("the demo's deploy", () => {
             /^\s+if: github\.ref == 'refs\/heads\/main' && github\.event_name != 'pull_request'\s*$/m
         );
         expect(keep).toMatch(/^\s+retention-days: 7\s*$/m);
-        expect(deploy).toMatch(/^ {8}needs: \[[^\]]*\bdemo\b[^\]]*\]\s*$/m);
+        // The checks the deploy needs are CI's, the demo job among them.
+        expect(deploy).toMatch(/^ {8}needs: \[checks, head\]\s*$/m);
+        expect(deployJobs.find(({ id }) => id === 'checks')?.body ?? '').toMatch(
+            /^ {8}uses: \.\/\.github\/workflows\/ci\.yml\s*$/m
+        );
         expect(deploy).toMatch(/uses: actions\/deploy-pages@[0-9a-f]{40}\b/);
         expect(deploy).not.toMatch(/uses: actions\/(?:download-artifact|upload-pages-artifact)@/);
         expect(ci).not.toMatch(/\bdemo-dist\b/);
+    });
+
+    it('deploys only the commit at the head of main, checked before the deploy job and again in it', () => {
+        const gate = deployJob('head');
+        const deploy = deployJob('deploy');
+        /** A job's steps, each from its dash to the next, without comments. */
+        const stepsIn = (body: string) => stepsOf(body).map(({ text }) => text.trim());
+        // A job of its own with no environment, so a commit left out records no deployment.
+        expect(/^ {8}name: (.+)$/m.exec(gate)?.[1]).toBe('Check the commit is the head of main');
+        expect(gate).not.toMatch(/^ {8}environment:/m);
+        expect(gate).toMatch(/^ {8}permissions:\n {12}contents: read\n(?! {12})/m);
+        expect(gate).toMatch(/^ {12}head: \$\{\{ steps\.head\.outputs\.head \}\}\s*$/m);
+        expect(gate).toMatch(HEAD_NEEDS);
+        expect(deploy).toMatch(DEPLOY_NEEDS);
+        expect(deploy).toMatch(/^ {8}if: needs\.head\.outputs\.head == 'true'\s*$/m);
+        expect(deploy).toMatch(DEPLOY_PERMISSIONS);
+        const check = stepsIn(gate).find((step) => /^ *id: head$/m.test(step)) ?? '';
+        expect(headBlockOf(check)).toMatch(
+            /gh api "repos\/\$GITHUB_REPOSITORY\/commits\/main" -q \.sha/
+        );
+        // The same block again as the deploy job's first step, since "Re-run failed jobs" keeps the
+        // check job's first output and a merge can land after that job has run. The two read
+        // exactly alike, so they cannot drift apart, and every step after it waits on its output.
+        const steps = stepsIn(deploy);
+        expect(steps[0]).toMatch(/^ *id: head$/m);
+        expect(headBlockOf(steps[0] ?? '')).toBe(headBlockOf(check));
+        for (const step of [check, steps[0] ?? '']) expect(step).not.toMatch(/\bexit 1\b/);
+        expect(
+            steps.findIndex((step) => /uses: actions\/deploy-pages@/.test(step))
+        ).toBeGreaterThan(0);
+        for (const step of steps.slice(1))
+            expect(step).toContain("if: steps.head.outputs.head == 'true'\n");
+        // The job that holds the token that deploys checks nothing out.
+        expect(deploy).not.toMatch(/uses: actions\/checkout@/);
+        expect(() => headBlockOf('- name: No script\n  uses: actions/checkout@v7')).toThrow();
+    });
+
+    it('runs the deploy on a push to main after the checks ci.yml runs when called, and ci.yml on no push', () => {
+        const deployText = workflows.get('.github/workflows/deploy.yml') ?? '';
+        const ciText = workflows.get('.github/workflows/ci.yml') ?? '';
+        /** A workflow's triggers, by name. */
+        const triggersOf = (text: string) =>
+            (/^on:\n((?: {4}.*\n|[ \t]*\n)*)/m.exec(text.replace(/^[ \t]*#.*\n/gm, ''))?.[1] ?? '')
+                .match(/^ {4}[a-z_]+(?=:)/gm)
+                ?.map((name) => name.trim());
+        expect(triggersOf(deployText)).toEqual(DEPLOY_TRIGGERS);
+        expect(deployText).toMatch(/^ {4}push:\n {8}branches: \[main\]\n/m);
+        expect(triggersOf(ciText)).toEqual(['pull_request', 'workflow_call']);
+        expect(deployJob('checks')).toMatch(/^ {8}uses: \.\/\.github\/workflows\/ci\.yml\s*$/m);
+        for (const [id, needs] of DEPLOY_CHAIN) expect(deployJob(id), id).toMatch(needs);
+    });
+
+    it('runs the checks from ci.yml, then one deploy at a time for a branch, never canceling one under way, and checks and publishes only on main', () => {
+        expect(deployJob('checks')).toMatch(/^ {8}uses: \.\/\.github\/workflows\/ci\.yml\s*$/m);
+        expect(workflows.get('.github/workflows/deploy.yml') ?? '').toMatch(
+            /^concurrency:\n {4}group: deploy-\$\{\{ github\.ref \}\}\n {4}cancel-in-progress: false\n/m
+        );
+        for (const id of ['head', 'publish'])
+            expect(/^ {8}if: (.+)$/m.exec(deployJob(id))?.[1], id).toBe(
+                "github.ref == 'refs/heads/main'"
+            );
+    });
+
+    it('tags every passing commit, and names main only the commit at the head of main', () => {
+        const publish = deployJob('publish');
+        const steps = stepsOf(publish).map(({ text }) => text.trim());
+        const at = (pattern: RegExp) => steps.findIndex((step) => pattern.test(step));
+        const commit = at(/--tag "\$IMAGE:sha-\$GITHUB_SHA"/);
+        const check = at(/^ *id: head$/m);
+        const main = at(/--tag "\$IMAGE:main"/);
+        // Every passing commit is named for itself, so a release can name any merge whose checks
+        // passed.
+        expect(commit).toBeGreaterThan(-1);
+        expect(steps[commit]).not.toMatch(/^(?:- )? *if:/m);
+        // The head is read where the tag is made, so a job run again reads it afresh, and only the
+        // head of main moves main.
+        expect(check).toBeGreaterThan(-1);
+        expect(check).toBeLessThan(main);
+        // The check job's block, exactly.
+        const gate =
+            stepsOf(deployJob('head')).find(({ text }) => /^ *id: head$/m.test(text))?.text ?? '';
+        expect(headBlockOf(steps[check] ?? '')).toBe(headBlockOf(gate));
+        expect(headBlockOf(gate)).toMatch(/gh api /);
+        expect(steps[check]).not.toMatch(/\bexit 1\b/);
+        for (const step of steps.slice(check + 1))
+            expect(step).toContain("if: steps.head.outputs.head == 'true'\n");
+        expect(publish).toMatch(/^ {8}permissions:\n {12}contents: read\n/m);
     });
 });
