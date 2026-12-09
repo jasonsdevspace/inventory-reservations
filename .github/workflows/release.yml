@@ -85,8 +85,9 @@ jobs:
             # that commit was pushed to main and every check passed and its
             # provenance was signed, whether or not a newer commit has moved
             # main on since, so the image standing for the tagged commit is
-            # the proof that it was reviewed and checked. A version tag already in use has to point at that
-            # same image, so a version is never moved to different bytes.
+            # the proof that it was reviewed and checked. A version tag
+            # already in use has to point at that same image, so a version
+            # is never moved to different bytes.
             #
             # A tag the registry does not have prints nothing, so the step can
             # ask whether a version is free. Any other failure stops the run.

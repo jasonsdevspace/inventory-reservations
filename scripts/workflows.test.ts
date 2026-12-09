@@ -510,17 +510,17 @@ describe('what reaches a script', () => {
     });
 });
 
-/**
- * A head check's script, without the line that says what happens to a commit that is not the
- * head, so the copies in the check job and the deploy job can be held to read alike.
- */
-const headBlockOf = (step: string): string =>
-    step
-        .slice(step.indexOf('run: |') + 'run: |'.length)
+/** A head check's script, line by line, failing loudly on a step that has no `run: |` block. */
+const headBlockOf = (step: string): string => {
+    const at = step.indexOf('run: |');
+    if (at < 0) throw new Error(`a head check with no run block: ${step.split('\n')[0] ?? ''}`);
+    return step
+        .slice(at + 'run: |'.length)
         .split('\n')
         .map((line) => line.trim())
-        .filter((line) => line !== '' && !/::(?:notice|error)::|^exit 1$/.test(line))
+        .filter((line) => line !== '')
         .join('\n');
+};
 
 describe("the demo's deploy and the image's publish", () => {
     const ci = workflows.get('.github/workflows/ci.yml') ?? '';
@@ -530,6 +530,15 @@ describe("the demo's deploy and the image's publish", () => {
     const deployJob = (id: string) => deployJobs.find((job) => job.id === id)?.body ?? '';
     const HEAD_NEEDS = /^ {8}needs: checks\s*$/m;
     const DEPLOY_NEEDS = /^ {8}needs: \[checks, head\]\s*$/m;
+    const DEPLOY_PERMISSIONS =
+        /^ {8}permissions:\n {12}contents: read\n {12}pages: write\n {12}id-token: write\n(?! {12})/m;
+    const DEPLOY_TRIGGERS = ['push', 'workflow_dispatch'];
+    const DEPLOY_CHAIN: [string, RegExp][] = [
+        ['deploy', DEPLOY_NEEDS],
+        ['head', HEAD_NEEDS],
+        ['attest', /^ {8}needs: checks\s*$/m],
+        ['publish', /^ {8}needs: \[checks, attest\]\s*$/m],
+    ];
 
     it('keeps the checked build as the Pages artifact in the browser tests job, and deploys only that', () => {
         const demo = jobs.find(({ id }) => id === 'demo')?.body ?? '';
@@ -568,23 +577,41 @@ describe("the demo's deploy and the image's publish", () => {
         expect(gate).toMatch(HEAD_NEEDS);
         expect(deploy).toMatch(DEPLOY_NEEDS);
         expect(deploy).toMatch(/^ {8}if: needs\.head\.outputs\.head == 'true'\s*$/m);
+        expect(deploy).toMatch(DEPLOY_PERMISSIONS);
         const check = stepsIn(gate).find((step) => /^ *id: head$/m.test(step)) ?? '';
-        expect(check).toMatch(/gh api "repos\/\$GITHUB_REPOSITORY\/commits\/main" -q \.sha/);
-        // The same block again as the deploy job's first step, failing the job when the commit is
-        // no longer the head, since "Re-run failed jobs" keeps the check job's first output. The
-        // two read alike but for the line that fails, so they cannot drift apart, and every step
-        // after it runs with no condition of its own.
+        expect(headBlockOf(check)).toMatch(
+            /gh api "repos\/\$GITHUB_REPOSITORY\/commits\/main" -q \.sha/
+        );
+        // The same block again as the deploy job's first step, since "Re-run failed jobs" keeps the
+        // check job's first output and a merge can land after that job has run. The two read
+        // exactly alike, so they cannot drift apart, and every step after it waits on its output.
         const steps = stepsIn(deploy);
-        expect(steps[0]).toMatch(/^ *exit 1$/m);
-        expect(steps[0]).toMatch(/::error::A newer commit/);
+        expect(steps[0]).toMatch(/^ *id: head$/m);
         expect(headBlockOf(steps[0] ?? '')).toBe(headBlockOf(check));
-        expect(headBlockOf(check)).toMatch(/gh api /);
+        for (const step of [check, steps[0] ?? '']) expect(step).not.toMatch(/\bexit 1\b/);
         expect(
             steps.findIndex((step) => /uses: actions\/deploy-pages@/.test(step))
         ).toBeGreaterThan(0);
-        for (const step of steps.slice(1)) expect(step).not.toMatch(/^(?:- )? *if:/m);
+        for (const step of steps.slice(1))
+            expect(step).toContain("if: steps.head.outputs.head == 'true'\n");
         // The job that holds the token that deploys checks nothing out.
         expect(deploy).not.toMatch(/uses: actions\/checkout@/);
+        expect(() => headBlockOf('- name: No script\n  uses: actions/checkout@v7')).toThrow();
+    });
+
+    it('runs the deploy on a push to main after the checks ci.yml runs when called, and ci.yml on no push', () => {
+        const deployText = workflows.get('.github/workflows/deploy.yml') ?? '';
+        const ciText = workflows.get('.github/workflows/ci.yml') ?? '';
+        /** A workflow's triggers, by name. */
+        const triggersOf = (text: string) =>
+            (/^on:\n((?: {4}.*\n|[ \t]*\n)*)/m.exec(text.replace(/^[ \t]*#.*\n/gm, ''))?.[1] ?? '')
+                .match(/^ {4}[a-z_]+(?=:)/gm)
+                ?.map((name) => name.trim());
+        expect(triggersOf(deployText)).toEqual(DEPLOY_TRIGGERS);
+        expect(deployText).toMatch(/^ {4}push:\n {8}branches: \[main\]\n/m);
+        expect(triggersOf(ciText)).toEqual(['pull_request', 'workflow_call']);
+        expect(deployJob('checks')).toMatch(/^ {8}uses: \.\/\.github\/workflows\/ci\.yml\s*$/m);
+        for (const [id, needs] of DEPLOY_CHAIN) expect(deployJob(id), id).toMatch(needs);
     });
 
     it('runs the checks from ci.yml, then one deploy at a time for a branch, never canceling one under way, and checks and publishes only on main', () => {
@@ -613,12 +640,12 @@ describe("the demo's deploy and the image's publish", () => {
         // head of main moves main.
         expect(check).toBeGreaterThan(-1);
         expect(check).toBeLessThan(main);
-        // The check job's block, but for the line that says what happens to any other commit.
+        // The check job's block, exactly.
         const gate =
             stepsOf(deployJob('head')).find(({ text }) => /^ *id: head$/m.test(text))?.text ?? '';
         expect(headBlockOf(steps[check] ?? '')).toBe(headBlockOf(gate));
         expect(headBlockOf(gate)).toMatch(/gh api /);
-        expect(steps[check]).not.toMatch(/^ *exit 1$/m);
+        expect(steps[check]).not.toMatch(/\bexit 1\b/);
         for (const step of steps.slice(check + 1))
             expect(step).toContain("if: steps.head.outputs.head == 'true'\n");
         expect(publish).toMatch(/^ {8}permissions:\n {12}contents: read\n/m);

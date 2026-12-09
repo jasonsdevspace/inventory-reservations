@@ -16,8 +16,8 @@ permissions:
 
 # One deploy at a time, and one that has started finishes, since a run canceled after it has handed
 # the demo to Pages would leave the deployment pending. A newer push still replaces a run that is
-# waiting its turn, which can leave a good commit undeployed when the newer one then fails a check,
-# until the next good push deploys and publishes.
+# waiting its turn, which can leave a good commit undeployed, and the image's main tag on an older
+# commit, when the newer one then fails a check, until the next good push deploys and publishes.
 # The group is the branch's own, so a run started by hand from another branch, which runs the
 # checks and deploys and publishes nothing, never takes the place of one queued on main.
 concurrency:
@@ -165,11 +165,13 @@ jobs:
             url: ${{ steps.deployment.outputs.page_url }}
         steps:
             # The same check again, read as the deploy runs, since "Re-run failed jobs" keeps the
-            # output the check job gave in its first attempt. A commit that is no longer the head
-            # fails here, so a deploy job run again never records a deployment that did nothing.
-            # It is the check job's block but for the line that fails, which the workflow test
+            # output the check job gave in its first attempt, and a merge can land after that job
+            # has run. A commit that is no longer the head is left out with a notice, and every step
+            # after this one waits on it. The job may then leave an empty github-pages record in the
+            # history, which nothing reads. It is the check job's block, which the workflow test
             # holds.
             - name: Check the commit is still the head of main
+              id: head
               env:
                   GH_TOKEN: ${{ github.token }}
               run: |
@@ -178,18 +180,20 @@ jobs:
                       echo "head=true" >> "$GITHUB_OUTPUT"
                   else
                       echo "head=false" >> "$GITHUB_OUTPUT"
-                      echo "::error::A newer commit, $head, is on main, so this run of $GITHUB_SHA deploys nothing."
-                      exit 1
+                      echo "::notice::A newer commit, $head, is on main, so $GITHUB_SHA is left out."
                   fi
 
             - name: Configure Pages
+              if: steps.head.outputs.head == 'true'
               uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
             - name: Deploy to GitHub Pages
               id: deployment
+              if: steps.head.outputs.head == 'true'
               uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
             - name: Summarize the deploy
+              if: steps.head.outputs.head == 'true'
               env:
                   PAGE_URL: ${{ steps.deployment.outputs.page_url }}
               run: |

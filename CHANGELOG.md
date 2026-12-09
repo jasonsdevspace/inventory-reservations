@@ -2,7 +2,7 @@
 
 The service follows semantic versioning. Until 1.0.0, a minor version can change the API or the schema.
 
-Each version is released from a tag on main. The release workflow checks the tag against this file and the package version, scans the image CI already checked for that commit again, and tags that same image with the version. It then creates a GitHub release with the version's entry as its notes.
+Each version is released from a tag on main. The release workflow checks the tag against this file and the package version, scans again the image the deploy workflow published for that commit once CI had checked it, and tags that same image with the version. It then creates a GitHub release with the version's entry as its notes.
 
 ## 0.5.0
 

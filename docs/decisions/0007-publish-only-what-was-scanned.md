@@ -83,8 +83,8 @@ repository alone, so no job holds both. Nothing is rebuilt along the way.
 - An untagged image exists in the registry for every commit pushed to main, including any that
   failed a check. Only a tag says an image passed, which is why the release looks for the commit's
   tag rather than its digest.
-- The release never rebuilds, so it cannot release a commit CI did not publish. A tag on a commit
-  that was never the tip of a push to main is refused with that reason.
+- The release never rebuilds, so it cannot release a commit the deploy workflow did not publish. A
+  tag on a commit that was never the tip of a push to main is refused with that reason.
 
 ## How it is tested
 

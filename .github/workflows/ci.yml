@@ -24,8 +24,9 @@ on:
 permissions:
     contents: read
 
-# A newer push to a pull request supersedes the run in progress. Runs called from main wait their
-# turn.
+# A newer push to a pull request supersedes the run in progress. The deploy workflow that calls
+# these checks keeps runs on main to one at a time with a group of its own, so this group cancels
+# nothing for it.
 concurrency:
     group: ci-${{ github.ref }}
     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
