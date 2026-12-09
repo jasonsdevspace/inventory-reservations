@@ -27,7 +27,7 @@ jobs:
     # The cheap checks first, so a mistyped tag fails in seconds, then the scan of the image to be
     # released, in this job, which can only read packages.
     agree:
-        name: agree
+        name: Check the tag and scan the image again
         runs-on: ubuntu-26.04
         timeout-minutes: 20
         permissions:
@@ -129,7 +129,7 @@ jobs:
     # The scanned image is named with the version in a job that can write packages and nothing
     # else, so the job that writes the release on GitHub cannot push an image.
     tag:
-        name: tag
+        name: Name the image with the version
         needs: agree
         runs-on: ubuntu-26.04
         timeout-minutes: 15
@@ -182,7 +182,7 @@ jobs:
 
     # The release on GitHub, in a job that can write the repository and nothing else.
     release:
-        name: release
+        name: Write the release on GitHub
         needs: [agree, tag]
         runs-on: ubuntu-26.04
         timeout-minutes: 10
