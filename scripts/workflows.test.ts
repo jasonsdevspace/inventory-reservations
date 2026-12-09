@@ -582,6 +582,17 @@ describe("the demo's deploy and the image's publish", () => {
         expect(deploy).toMatch(/^ {8}permissions:\n {12}contents: read\n {12}deployments: read\n/m);
     });
 
+    it('runs the checks from ci.yml, then one deploy at a time for a branch, never canceling one under way, and checks and publishes only on main', () => {
+        expect(deployJob('checks')).toMatch(/^ {8}uses: \.\/\.github\/workflows\/ci\.yml\s*$/m);
+        expect(workflows.get('.github/workflows/deploy.yml') ?? '').toMatch(
+            /^concurrency:\n {4}group: deploy-\$\{\{ github\.ref \}\}\n {4}cancel-in-progress: false\n/m
+        );
+        for (const id of ['newest', 'publish'])
+            expect(/^ {8}if: (.+)$/m.exec(deployJob(id))?.[1], id).toBe(
+                "github.ref == 'refs/heads/main'"
+            );
+    });
+
     it('tags every passing commit, and moves main only to a commit it does not already name', () => {
         const publish = deployJob('publish');
         const steps = stepsOf(publish).map(({ text }) => text.trim());

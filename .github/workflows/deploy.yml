@@ -17,8 +17,10 @@ permissions:
 # One deploy at a time, and one that has started finishes, since a run canceled after it has handed
 # the demo to Pages would leave the deployment pending. A newer push still replaces a run that is
 # waiting its turn, which loses nothing, since that push deploys and publishes the newer commit.
+# The group is the branch's own, so a run started by hand from another branch, which runs the
+# checks and deploys and publishes nothing, never takes the place of one queued on main.
 concurrency:
-    group: deploy
+    group: deploy-${{ github.ref }}
     cancel-in-progress: false
 
 jobs:
