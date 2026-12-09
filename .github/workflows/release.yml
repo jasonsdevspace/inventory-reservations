@@ -2,8 +2,8 @@ name: Release
 
 # Releases a version when a tag such as v0.5.0 is pushed. The tag has to
 # match the version in package.json, have an entry in CHANGELOG.md, and
-# name a commit CI has already published an image for, which it does only
-# once every check on main has passed for that commit. Nothing is rebuilt
+# name a commit the deploy workflow has already published an image for,
+# which it does only once every check on main has passed for that commit. Nothing is rebuilt
 # and the checks are not run again. The image is scanned again, against
 # the vulnerability data of the day, and that same image is given the
 # version as its tag. Then a release on GitHub is created with the
@@ -81,15 +81,16 @@ jobs:
                   username: ${{ github.actor }}
                   password: ${{ secrets.GITHUB_TOKEN }}
 
-            # CI tags an image with its commit only when that commit was
-            # pushed to main and every check passed, so the image standing
-            # for the tagged commit is the proof that it was reviewed and
-            # checked. A version tag already in use has to point at that
+            # The deploy workflow tags an image with its commit only when
+            # that commit was pushed to main and every check passed and its
+            # provenance was signed, whether or not a newer commit has moved
+            # main on since, so the image standing for the tagged commit is
+            # the proof that it was reviewed and checked. A version tag already in use has to point at that
             # same image, so a version is never moved to different bytes.
             #
             # A tag the registry does not have prints nothing, so the step can
             # ask whether a version is free. Any other failure stops the run.
-            - name: Find the image CI published for the commit
+            - name: Find the image the deploy workflow published for the commit
               id: image
               env:
                   VERSION: ${{ steps.version.outputs.version }}
@@ -102,7 +103,7 @@ jobs:
                   }
                   digest=$(digest_of "sha-$GITHUB_SHA")
                   if [ -z "$digest" ]; then
-                      echo "CI has published no image for $GITHUB_SHA. Tag a commit CI ran on main, the one a merge made, once its run has passed."
+                      echo "The deploy workflow has published no image for $GITHUB_SHA. Tag a commit a merge made on main, once its deploy run has passed."
                       exit 1
                   fi
                   existing=$(digest_of "$VERSION")

@@ -514,6 +514,10 @@ describe("the demo's deploy and the image's publish", () => {
     const ci = workflows.get('.github/workflows/ci.yml') ?? '';
     const jobs = jobsOf(ci);
     const deployJobs = jobsOf(workflows.get('.github/workflows/deploy.yml') ?? '');
+    /** A job of the deploy workflow, by its id. */
+    const deployJob = (id: string) => deployJobs.find((job) => job.id === id)?.body ?? '';
+    const NEWEST_NEEDS = /^ {8}needs: checks\s*$/m;
+    const DEPLOY_NEEDS = /^ {8}needs: \[checks, newest\]\s*$/m;
 
     it('keeps the checked build as the Pages artifact in the browser tests job, and deploys only that', () => {
         const demo = jobs.find(({ id }) => id === 'demo')?.body ?? '';
@@ -530,7 +534,7 @@ describe("the demo's deploy and the image's publish", () => {
         );
         expect(keep).toMatch(/^\s+retention-days: 7\s*$/m);
         // The checks the deploy needs are CI's, the demo job among them.
-        expect(deploy).toMatch(/^ {8}needs: checks\s*$/m);
+        expect(deploy).toMatch(/^ {8}needs: \[checks, newest\]\s*$/m);
         expect(deployJobs.find(({ id }) => id === 'checks')?.body ?? '').toMatch(
             /^ {8}uses: \.\/\.github\/workflows\/ci\.yml\s*$/m
         );
@@ -539,23 +543,69 @@ describe("the demo's deploy and the image's publish", () => {
         expect(ci).not.toMatch(/\bdemo-dist\b/);
     });
 
-    it('deploys and tags only the commit at the head of main, read as each job runs', () => {
-        // Read in each job, since a job run again keeps the outputs its first attempt's other
-        // jobs gave, so an older run run again never puts its demo or its image over a newer one.
-        for (const [id, last] of [
-            ['deploy', /uses: actions\/deploy-pages@/],
-            ['publish', /- name: Tag the scanned image\n/],
-        ] as const) {
-            const body = deployJobs.find((job) => job.id === id)?.body ?? '';
-            const steps = body.split(/\n(?= {12}- name: )/);
-            const head = steps.findIndex((step) => /^ {14}id: head$/m.test(step));
-            const gated = steps.findIndex((step) => last.test(step));
-            expect(head, id).toBeGreaterThan(-1);
-            expect(head, id).toBeLessThan(gated);
-            expect(steps[head], id).toMatch(/gh api [^\n]*git\/ref\/heads\/main/);
-            for (const step of steps.slice(head + 1))
-                expect(step, id).toContain("if: steps.head.outputs.current == 'true'\n");
-            expect(body, id).toMatch(/^ {8}permissions:\n {12}contents: read\n/m);
-        }
+    it('deploys only a commit Pages does not already hold, checked before the deploy job and again in it', () => {
+        const newest = deployJob('newest');
+        const deploy = deployJob('deploy');
+        /** A job's steps, each from its dash to the next, without comments. */
+        const stepsIn = (body: string) => stepsOf(body).map(({ text }) => text.trim());
+        const isCheck = (step: string) => /^id: newest$/m.test(step.replace(/^ +/gm, ''));
+        // A job of its own with no environment, so a commit left out records no deployment.
+        expect(/^ {8}name: (.+)$/m.exec(newest)?.[1]).toBe('Check the commit is still the newest');
+        expect(newest).not.toMatch(/^ {8}environment:/m);
+        expect(newest).toMatch(
+            /^ {8}permissions:\n {12}contents: read\n {12}deployments: read\n(?! {12})/m
+        );
+        expect(newest).toMatch(/^ {12}newest: \$\{\{ steps\.newest\.outputs\.newest \}\}\s*$/m);
+        expect(newest).toMatch(NEWEST_NEEDS);
+        expect(deploy).toMatch(DEPLOY_NEEDS);
+        expect(deploy).toMatch(/^ {8}if: needs\.newest\.outputs\.newest == 'true'\s*$/m);
+        // Pages is never moved backward: the commit it serves is read from the last successful
+        // deployment, and a commit it already holds is left out.
+        const check = stepsIn(newest).find(isCheck) ?? '';
+        expect(check).toMatch(
+            /gh api "repos\/\$GITHUB_REPOSITORY\/deployments\?environment=github-pages/
+        );
+        expect(check).toMatch(
+            /gh api "repos\/\$GITHUB_REPOSITORY\/compare\/\$served\.\.\.\$GITHUB_SHA"/
+        );
+        expect(check).toMatch(/^ *behind \| identical\)$/m);
+        // Read again as the deploy job's first step, since "Re-run failed jobs" keeps the check
+        // job's first output, and every step after it waits on what it reads.
+        const steps = stepsIn(deploy);
+        expect(steps[0]).toBe(check);
+        expect(steps.length).toBeGreaterThan(1);
+        for (const step of steps.slice(1))
+            expect(step).toContain("if: steps.newest.outputs.newest == 'true'\n");
+        expect(
+            steps.findIndex((step) => /uses: actions\/deploy-pages@/.test(step))
+        ).toBeGreaterThan(0);
+        expect(deploy).toMatch(/^ {8}permissions:\n {12}contents: read\n {12}deployments: read\n/m);
+    });
+
+    it('tags every passing commit, and moves main only to a commit it does not already name', () => {
+        const publish = deployJob('publish');
+        const steps = stepsOf(publish).map(({ text }) => text.trim());
+        const at = (pattern: RegExp) => steps.findIndex((step) => pattern.test(step));
+        const commit = at(/--tag "\$IMAGE:sha-\$GITHUB_SHA"/);
+        const check = at(/^ *id: newest$/m);
+        const main = at(/--tag "\$IMAGE:main"/);
+        // Every passing commit is named for itself, so a release can name any merge whose checks
+        // passed.
+        expect(commit).toBeGreaterThan(-1);
+        expect(steps[commit]).not.toMatch(/^ *if:/m);
+        // main is read where the tag is made, so a job run again reads it afresh, and only a
+        // commit main's image does not already hold moves it.
+        expect(check).toBeGreaterThan(-1);
+        expect(check).toBeLessThan(main);
+        expect(steps[check]).toMatch(
+            /imagetools inspect "\$IMAGE:main" --format '\{\{json \.Provenance\}\}'/
+        );
+        expect(steps[check]).toMatch(
+            /gh api "repos\/\$GITHUB_REPOSITORY\/compare\/\$tagged\.\.\.\$GITHUB_SHA"/
+        );
+        expect(steps[check]).toMatch(/^ *behind \| identical\)$/m);
+        for (const step of steps.slice(check + 1))
+            expect(step).toContain("if: steps.newest.outputs.newest == 'true'\n");
+        expect(publish).toMatch(/^ {8}permissions:\n {12}contents: read\n/m);
     });
 });
