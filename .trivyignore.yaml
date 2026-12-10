@@ -46,3 +46,13 @@ vulnerabilities:
       purls:
           - pkg:deb/debian/libssl3
       expired_at: 2027-01-31
+    # The runtime image carries Debian's libc6, whose bug passes OUTPUT_CHARSET
+    # to a setuid program. Reaching it takes a setuid program, and the runtime
+    # image holds none and no shell to start one from. The API runs as nonroot.
+    # The fixed package arrives with the next distroless rebuild, which
+    # Dependabot brings as a digest update.
+    - id: CVE-2026-136270
+      statement: The runtime image holds no setuid program for the bug to reach.
+      purls:
+          - pkg:deb/debian/libc6
+      expired_at: 2027-01-31
