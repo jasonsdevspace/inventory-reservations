@@ -16,7 +16,7 @@
     "license": "MIT",
     "dependencies": {
         "@electric-sql/pglite": "0.5.16",
-        "@jasonsdevspace/design-kit": "0.9.10",
+        "@jasonsdevspace/design-kit": "0.9.11",
         "@plausible-analytics/tracker": "0.4.7",
         "react": "19.3.1",
         "react-dom": "19.3.1"

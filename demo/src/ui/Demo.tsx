@@ -241,7 +241,7 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                 label="Merchant"
                 name="merchant"
                 hint="Each merchant sees only its own stock."
-                row
+                cards
                 choices={DEMO_MERCHANTS.map((merchant) => ({
                     value: merchant.id,
                     label: merchant.name,
@@ -253,7 +253,7 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
             <ChoiceField
                 label="Product"
                 name="product"
-                row
+                cards
                 choices={skus.flatMap((item) => {
                     const inventory = inventories[item];
                     if (!inventory) return [];
@@ -267,7 +267,8 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                         {
                             value: item,
                             label: item,
-                            hint: `${salable} available of ${inventory.stock.physical}`,
+                            figure: salable,
+                            hint: `available of ${inventory.stock.physical}`,
                             checked: item === sku,
                             onChange: () => setSku(item),
                         },

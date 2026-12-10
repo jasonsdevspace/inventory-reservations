@@ -45,7 +45,8 @@ demo's own.
 - The page's layout, its lead and the links under it, as the kit's content page and pills.
 - Buttons, toggles and off buttons, with an unavailable button marked `aria-disabled` so the
   keyboard still reaches it.
-- The quantity field, and the merchant and the product as the kit's choice fields.
+- The quantity field, and the merchant and the product as the kit's choice fields, drawn as its
+  cards, each product with the stock left as its figure.
 - The notices, the race's verdict and the answers under "Try to break it", as the kit's callouts,
   live where the answer arrives after the page.
 - The open orders and holds as the kit's rows, the panels, the stacks and the group of attempts.
