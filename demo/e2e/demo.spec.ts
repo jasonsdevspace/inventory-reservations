@@ -151,10 +151,12 @@ test('places an order for Acme, switches to Globex, and still has no audit findi
     const merchant = (name: string) =>
         live.getByRole('radiogroup', { name: 'Merchant' }).getByRole('radio', { name });
     await expect(merchant('Acme Supply Co')).toBeChecked();
+    // A product's name as Playwright works it out: the choice's word, the comma only a screen reader
+    // reads, then the figure and the hint.
     const product = (name: RegExp) =>
         live.getByRole('radiogroup', { name: 'Product' }).getByRole('radio', { name });
-    await expect(product(/^DEMO-1 5 available of 5$/)).toBeChecked();
-    await expect(product(/^DEMO-COMMITTED 7 available of 10$/)).toBeVisible();
+    await expect(product(/^DEMO-1\s*,\s*5 available of 5$/)).toBeChecked();
+    await expect(product(/^DEMO-COMMITTED\s*,\s*7 available of 10$/)).toBeVisible();
 
     // Acme's DEMO-1 starts with an empty ledger: the header row and nothing else.
     const ledger = live.getByRole('region', { name: 'Ledger' });
@@ -168,20 +170,20 @@ test('places an order for Acme, switches to Globex, and still has no audit findi
     const entry = ledger.getByRole('row', { name: /order-1/ });
     await expect(entry).toContainText('order_placed');
     await expect(entry.getByRole('cell', { name: '-1', exact: true })).toBeVisible();
-    await expect(product(/^DEMO-1 4 available of 5$/)).toBeVisible();
+    await expect(product(/^DEMO-1\s*,\s*4 available of 5$/)).toBeVisible();
     await expect(live.getByText('order-1 has 1 reserved')).toBeVisible();
 
     // The other merchant has its own DEMO-1, with its own stock and ledger.
     await merchant('Globex Corporation').check();
     await expect(merchant('Globex Corporation')).toBeChecked();
-    await expect(product(/^DEMO-1 11 available of 11$/)).toBeChecked();
+    await expect(product(/^DEMO-1\s*,\s*11 available of 11$/)).toBeChecked();
     await expect(product(/^DEMO-COMMITTED/)).toHaveCount(0);
     await expect(ledger.getByRole('row')).toHaveCount(1);
     await audit(page);
 
     // Back at Acme, the order is still on the ledger.
     await merchant('Acme Supply Co').check();
-    await expect(product(/^DEMO-1 4 available of 5$/)).toBeVisible();
+    await expect(product(/^DEMO-1\s*,\s*4 available of 5$/)).toBeVisible();
     await expect(ledger.getByRole('row', { name: /order-1/ })).toBeVisible();
 });
 
