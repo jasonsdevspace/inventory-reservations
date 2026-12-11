@@ -280,18 +280,17 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                 <section className="dk-panel" aria-label={`Working with ${sku}`}>
                     <Breakdown inventory={current} />
 
-                    <div className="quantity">
-                        <InputField
-                            label="Quantity"
-                            type="number"
-                            min={1}
-                            max={50}
-                            value={quantity}
-                            onChange={(event) =>
-                                setQuantity(Math.max(1, Number(event.target.value) || 1))
-                            }
-                        />
-                    </div>
+                    <InputField
+                        label="Quantity"
+                        type="number"
+                        min={1}
+                        max={50}
+                        measure="short"
+                        value={quantity}
+                        onChange={(event) =>
+                            setQuantity(Math.max(1, Number(event.target.value) || 1))
+                        }
+                    />
                     <div className="dk-actions">
                         <Button off={busy} onClick={() => void placeOrder()}>
                             Place an order
@@ -458,9 +457,11 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
 
                     <ol className="dk-stack dk-stack-pair" role="list" aria-live="polite">
                         {reports.map((entry, index) => (
-                            <li key={reports.length - index} className="dk-stack dk-stack-pair">
-                                <Callout tone={TONES[entry.tone]}>{entry.text}</Callout>
-                                {entry.detail !== undefined && <Detail value={entry.detail} />}
+                            <li key={reports.length - index}>
+                                <Callout tone={TONES[entry.tone]}>
+                                    {entry.text}
+                                    {entry.detail !== undefined && <Detail value={entry.detail} />}
+                                </Callout>
                             </li>
                         ))}
                     </ol>

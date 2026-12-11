@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 /*
  * What a visitor needs to see of the controls, drawn by the design kit in the demo's palette. In
@@ -248,4 +248,49 @@ test('makes every summary and standalone link a target at least 24px tall', asyn
     expect(demo.length).toBeGreaterThan(2);
     expect(about.length).toBe(2);
     expect([...demo, ...about].filter(([, height]) => height < 24)).toEqual([]);
+});
+
+/*
+ * What the store returned sits inside the callout that answers, in the demo's reports and under
+ * "Try to break it", and its summary keeps the 24 pixel target there, where the callout's text is
+ * smaller.
+ */
+test('draws what the store returned inside its callout, its summary at least 24px tall', async ({
+    page,
+}) => {
+    const inCallout = (within: Locator) =>
+        within.locator('.dk-callout summary', { hasText: 'What the store returned' });
+    await page.goto('.');
+    const working = page.getByRole('region', { name: 'Run the service' }).getByRole('region', {
+        name: 'Working with DEMO-1',
+    });
+    await expect(working).toBeVisible({ timeout: 60_000 });
+    await working.getByRole('button', { name: 'Place an order' }).click();
+    const rules = page.getByRole('region', { name: 'Try to break it' });
+    await rules.getByRole('button', { name: 'Write a bad entry' }).click();
+    await rules.getByRole('button', { name: 'Run reconciliation' }).click();
+    for (const summary of [inCallout(working).first(), inCallout(rules)]) {
+        await expect(summary).toBeVisible();
+        expect((await summary.boundingBox())?.height).toBeGreaterThanOrEqual(24);
+    }
+});
+
+/*
+ * The quantity takes a few figures, so its field is no wider than 8rem, the width the demo held it
+ * to before the field took its measure itself, on a 320 pixel phone and on a laptop.
+ */
+test('keeps the quantity field to 8rem on a phone and on a laptop', async ({ page }) => {
+    await page.goto('.');
+    const quantity = page.getByRole('spinbutton', { name: 'Quantity' });
+    await expect(quantity).toBeVisible({ timeout: 60_000 });
+    for (const width of [320, 1280]) {
+        await page.setViewportSize({ width, height: 800 });
+        const [field, rem] = await page.evaluate<[number, number]>(
+            `[
+                document.querySelector('input[type=number]').closest('.dk-field').getBoundingClientRect().width,
+                parseFloat(getComputedStyle(document.documentElement).fontSize),
+            ]`
+        );
+        expect(field).toBeLessThanOrEqual(8 * rem);
+    }
 });

@@ -71,8 +71,8 @@ figures, the ledger's colors for a unit taken and given back, and the charts.
   drawn from the kit.
 - The page's column is the kit's, wider than the demo's was, and its prose holds to the kit's
   measure.
-- A disclosure in the kit's callout would take the callout's smaller text and fall under a 24 pixel
-  target, so what the store returned sits under its callout rather than in it.
+- What the store returned sits inside its callout, since the kit holds a disclosure's summary to its
+  target there too.
 - Adding the kit's components added about 3 KB of gzipped script and 11 KB of gzipped style, inside
   the Lighthouse budgets.
 

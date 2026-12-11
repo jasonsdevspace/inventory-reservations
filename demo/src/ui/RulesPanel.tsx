@@ -201,12 +201,10 @@ export const RulesPanel = ({
     );
 };
 
-/** What Postgres answered, read out as it arrives, with what it returned under it. */
+/** What Postgres answered, read out as it arrives, with what it returned inside it. */
 const Answer = ({ report }: { readonly report: Report | undefined }) => (
-    <>
-        <Callout tone={report ? TONES[report.tone] : 'info'} live="status">
-            {report?.text}
-        </Callout>
+    <Callout tone={report ? TONES[report.tone] : 'info'} live="status">
+        {report?.text}
         {report?.detail !== undefined && <Detail value={report.detail} />}
-    </>
+    </Callout>
 );
