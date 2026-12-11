@@ -71,8 +71,10 @@ figures, the ledger's colors for a unit taken and given back, and the charts.
   drawn from the kit.
 - The page's column is the kit's, wider than the demo's was, and its prose holds to the kit's
   measure.
-- What the store returned sits inside its callout, since the kit holds a disclosure's summary to its
-  target there too.
+- What the store returned sits inside its callout in the demo's reports, since the kit holds a
+  disclosure's summary to its target there too. Under "Try to break it" it sits under its callout,
+  since that callout is live and the kit's callout has no place for it outside the message a screen
+  reader reads again, as jasonsdevspace/design-kit#1298 sets out.
 - Adding the kit's components added about 3 KB of gzipped script and 11 KB of gzipped style, inside
   the Lighthouse budgets.
 

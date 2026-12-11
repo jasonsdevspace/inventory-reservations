@@ -201,10 +201,18 @@ export const RulesPanel = ({
     );
 };
 
-/** What Postgres answered, read out as it arrives, with what it returned inside it. */
+/**
+ * What Postgres answered, read out as it arrives, with what it returned under it. The callout is
+ * live, and its message is read whole whenever it changes, so a disclosure inside it would have a
+ * screen reader read the answer again, what was returned included, each time it opens. The kit's
+ * callout has no place inside its box but outside the message that fits a disclosure, so it
+ * sits under the callout.
+ */
 const Answer = ({ report }: { readonly report: Report | undefined }) => (
-    <Callout tone={report ? TONES[report.tone] : 'info'} live="status">
-        {report?.text}
+    <>
+        <Callout tone={report ? TONES[report.tone] : 'info'} live="status">
+            {report?.text}
+        </Callout>
         {report?.detail !== undefined && <Detail value={report.detail} />}
-    </Callout>
+    </>
 );

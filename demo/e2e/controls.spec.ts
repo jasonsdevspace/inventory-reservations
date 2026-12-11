@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 /*
  * What a visitor needs to see of the controls, drawn by the design kit in the demo's palette. In
@@ -251,15 +251,13 @@ test('makes every summary and standalone link a target at least 24px tall', asyn
 });
 
 /*
- * What the store returned sits inside the callout that answers, in the demo's reports and under
- * "Try to break it", and its summary keeps the 24 pixel target there, where the callout's text is
- * smaller.
+ * What the store returned sits inside the callout that answers in the demo's reports, and its
+ * summary keeps the 24 pixel target there, where the callout's text is smaller. Under "Try to
+ * break it" the callout is live, so what was returned sits outside the message it reads out.
  */
-test('draws what the store returned inside its callout, its summary at least 24px tall', async ({
+test('draws what the store returned inside a report, its summary at least 24px tall', async ({
     page,
 }) => {
-    const inCallout = (within: Locator) =>
-        within.locator('.dk-callout summary', { hasText: 'What the store returned' });
     await page.goto('.');
     const working = page.getByRole('region', { name: 'Run the service' }).getByRole('region', {
         name: 'Working with DEMO-1',
@@ -267,16 +265,25 @@ test('draws what the store returned inside its callout, its summary at least 24p
     await expect(working).toBeVisible({ timeout: 60_000 });
     await working.getByRole('button', { name: 'Place an order' }).click();
     await expect(working.getByText('Order order-1 for 1: the store appended')).toBeVisible();
+    const summary = working.locator('.dk-callout summary', { hasText: 'What the store returned' });
+    await expect(summary).toBeVisible();
+    expect((await summary.boundingBox())?.height).toBeGreaterThanOrEqual(24);
+});
+
+test("keeps what the store returned out of the rules panel's live message", async ({ page }) => {
+    await page.goto('.');
     const rules = page.getByRole('region', { name: 'Try to break it' });
+    await expect(rules.getByRole('button', { name: 'Write a bad entry' })).toBeVisible({
+        timeout: 60_000,
+    });
     await rules.getByRole('button', { name: 'Write a bad entry' }).click();
     await expect(
         rules.getByRole('button', { name: 'Fix it with a compensating entry' })
     ).toBeVisible();
     await rules.getByRole('button', { name: 'Run reconciliation' }).click();
-    for (const summary of [inCallout(working).first(), inCallout(rules)]) {
-        await expect(summary).toBeVisible();
-        expect((await summary.boundingBox())?.height).toBeGreaterThanOrEqual(24);
-    }
+    await expect(rules.getByRole('status').filter({ hasText: 'found a problem' })).toBeVisible();
+    await expect(rules.locator('details')).toHaveCount(1);
+    await expect(rules.locator('[role=status] details')).toHaveCount(0);
 });
 
 /*
