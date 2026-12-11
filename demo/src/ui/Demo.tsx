@@ -125,7 +125,10 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
     );
     const [sku, setSku] = useState('DEMO-1');
     const [inventories, setInventories] = useState<Record<string, Inventory>>({});
-    const [reports, setReports] = useState<Report[]>([]);
+    // Each report keeps the id it was given, so a disclosure left open stays with its report as
+    // newer ones arrive above it.
+    const [reports, setReports] = useState<(Report & { readonly id: number })[]>([]);
+    const reportId = useRef(0);
     const [quantity, setQuantity] = useState(1);
     const [busy, setBusy] = useState(false);
     const counter = useRef({ order: 0, cart: 0 });
@@ -150,7 +153,10 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
         if (!skus.includes(sku)) setSku(skus[0] ?? 'DEMO-1');
     }, [skus, sku]);
 
-    const report = (entry: Report) => setReports((current) => [entry, ...current].slice(0, 6));
+    const report = (entry: Report) => {
+        const id = ++reportId.current;
+        setReports((current) => [{ ...entry, id }, ...current].slice(0, 6));
+    };
 
     const act = async (action: string, work: () => Promise<Outcome>) => {
         setBusy(true);
@@ -280,18 +286,17 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                 <section className="dk-panel" aria-label={`Working with ${sku}`}>
                     <Breakdown inventory={current} />
 
-                    <div className="quantity">
-                        <InputField
-                            label="Quantity"
-                            type="number"
-                            min={1}
-                            max={50}
-                            value={quantity}
-                            onChange={(event) =>
-                                setQuantity(Math.max(1, Number(event.target.value) || 1))
-                            }
-                        />
-                    </div>
+                    <InputField
+                        label="Quantity"
+                        type="number"
+                        min={1}
+                        max={50}
+                        measure="short"
+                        value={quantity}
+                        onChange={(event) =>
+                            setQuantity(Math.max(1, Number(event.target.value) || 1))
+                        }
+                    />
                     <div className="dk-actions">
                         <Button off={busy} onClick={() => void placeOrder()}>
                             Place an order
@@ -457,10 +462,12 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                     )}
 
                     <ol className="dk-stack dk-stack-pair" role="list" aria-live="polite">
-                        {reports.map((entry, index) => (
-                            <li key={reports.length - index} className="dk-stack dk-stack-pair">
-                                <Callout tone={TONES[entry.tone]}>{entry.text}</Callout>
-                                {entry.detail !== undefined && <Detail value={entry.detail} />}
+                        {reports.map((entry) => (
+                            <li key={entry.id}>
+                                <Callout tone={TONES[entry.tone]}>
+                                    {entry.text}
+                                    {entry.detail !== undefined && <Detail value={entry.detail} />}
+                                </Callout>
                             </li>
                         ))}
                     </ol>

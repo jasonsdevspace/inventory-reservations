@@ -86,11 +86,6 @@
     color: var(--free);
 }
 
-/* The quantity takes a few figures, so its field, inside this, is no wider than they need. */
-.quantity {
-    --dk-field-measure: 8rem;
-}
-
 /* The ledger: a unit taken away and one given back, and the newest entry as it arrives. */
 .ledger-minus {
     color: var(--reserved);
