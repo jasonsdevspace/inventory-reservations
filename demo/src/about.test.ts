@@ -41,6 +41,19 @@ describe('the explainer', () => {
         }
     });
 
+    it('says what is kept and counted in its opening, then links to the privacy notice', () => {
+        // The opening is what comes before the first section, read as one line of text.
+        const opening = (page.split('<section>')[0] ?? '').replace(/\s+/g, ' ');
+        const order = [
+            'nothing you try in the demo leaves your machine',
+            'Plausible that sets no cookie',
+            'It counts nothing when your browser sends Global Privacy Control',
+            '<a href="https://jasonsdevspace.com/privacy/">privacy notice</a>',
+        ].map((text) => opening.indexOf(text));
+        expect(order).not.toContain(-1);
+        expect(order).toEqual([...order].sort((a, b) => a - b));
+    });
+
     it('has the landmarks and the headings an audit looks for', () => {
         expect(page).toContain('<html lang="en">');
         expect(page.match(/<h1[ >]/g)).toHaveLength(1);
