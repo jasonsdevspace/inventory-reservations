@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest';
 import aboutHtml from '../../about/index.html?raw';
 import indexHtml from '../../index.html?raw';
 import { App } from './App.js';
-import { ABOUT_URL, REPO_URL } from './Portfolio.js';
+import { ABOUT_URL, PRIVACY_NOTICE, PRIVACY_URL, REPO_URL } from './Portfolio.js';
 
 /*
  * The strip, the footer and the skip link say whose demo this is, and they are the design kit's.
@@ -39,14 +39,24 @@ const links = (html: string) =>
         })
     );
 
-/** The words between the tags, read as the page draws them, with no space between two tags. */
+/**
+ * The words between the tags, read as the page draws them, with no space between two tags or at
+ * either end of a paragraph. A space that does not break, written as `&nbsp;` by hand, is kept
+ * apart from the spaces that do.
+ */
 const words = (html: string) =>
     html
         .replace(/>\s+</g, '><')
+        .replace(/\s*(<\/?p\b[^>]*>)\s*/g, '$1')
         .split(/<[^>]*>/)
         .join('')
-        .replace(/\s+/g, ' ')
+        .replaceAll('&nbsp;', '\u00a0')
+        .replace(/[^\S\u00a0]+/g, ' ')
         .trim();
+
+/** Each paragraph in markup, as its words. */
+const lines = (html: string) =>
+    [...html.matchAll(/<p[\s>][\s\S]*?<\/p>/g)].map(([line]) => words(line));
 
 describe('whose demo this is', () => {
     const html = renderToStaticMarkup(createElement(App));
@@ -72,16 +82,31 @@ describe('whose demo this is', () => {
         expect(intro).toContain('Benchmark');
     });
 
-    it('ends with the kit footer, carrying the portfolio, the profile and the license', () => {
+    it('ends with the kit footer, its links and then what the site counts and the privacy notice', () => {
         const footer = piece(html, 'footer', 'dk-footer');
         expect(html.indexOf('<footer class="dk-footer"')).toBeGreaterThan(html.indexOf('</main>'));
-        expect(links(footer).map((link) => link.href)).toEqual([
-            PORTFOLIO_URL,
-            GITHUB_PROFILE_URL,
-            ABOUT_URL,
-            REPO_URL,
-            LICENSE_URL,
+        // A line of links, then the notice and its link, with no sentence of whose work this is,
+        // which the strip already says. Each dot between the links is held to the link before it
+        // by a space that does not break.
+        expect(lines(footer)).toEqual([
+            'How it works\u00a0· Source on GitHub\u00a0· MIT license',
+            `${PRIVACY_NOTICE} Privacy`,
         ]);
+        expect(PRIVACY_NOTICE).toBe(
+            'The site counts visits with Plausible, without a cookie, and never counts a browser ' +
+                'that sends Global Privacy Control.'
+        );
+        expect(words(footer)).not.toMatch(/portfolio project/i);
+        expect(links(footer)).toEqual([
+            { href: ABOUT_URL, current: undefined, words: 'How it works' },
+            { href: REPO_URL, current: undefined, words: 'Source on GitHub' },
+            { href: LICENSE_URL, current: undefined, words: 'MIT license' },
+            { href: PRIVACY_URL, current: undefined, words: 'Privacy' },
+        ]);
+        // The portfolio and the profile are the strip's to link, from its first link.
+        expect(footer).not.toContain(`href="${PORTFOLIO_URL}"`);
+        expect(footer).not.toContain(`href="${GITHUB_PROFILE_URL}"`);
+        expect(PRIVACY_URL).toBe('https://jasonsdevspace.com/privacy/');
     });
 });
 
@@ -98,9 +123,10 @@ describe('the explainer', () => {
             }),
             createElement(DemoFooter, {
                 key: 'footer',
-                name: 'inventory-reservations',
                 about: './',
                 source: REPO_URL,
+                privacy: PRIVACY_URL,
+                notice: PRIVACY_NOTICE,
                 current: 'about',
             }),
         ])
@@ -116,6 +142,7 @@ describe('the explainer', () => {
             const written = piece(aboutHtml, tag, className);
             expect(drawn).not.toBe('');
             expect(words(written)).toBe(words(drawn));
+            expect(lines(written)).toEqual(lines(drawn));
             expect(links(written)).toEqual(links(drawn));
         });
     }

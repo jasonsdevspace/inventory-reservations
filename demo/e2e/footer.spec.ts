@@ -1,0 +1,53 @@
+import { readdirSync } from 'node:fs';
+import { sep } from 'node:path';
+
+import { expect, test } from '@playwright/test';
+
+/*
+ * The footer at the end of every page the build serves: a line of links, then what the site counts
+ * of a visit and a link to the portfolio's privacy notice, with no sentence of whose work this is,
+ * which the strip above already says.
+ */
+
+/**
+ * Every page the build serves, as the address it is served at relative to the demo. Each is an
+ * index.html in the build the preview serves, so a page the build adds is walked too, and a file
+ * the build never writes is not.
+ */
+const PAGES = readdirSync(new URL('../dist/', import.meta.url), { recursive: true })
+    .map((path) => path.toString().split(sep).join('/'))
+    .filter((path) => path === 'index.html' || path.endsWith('/index.html'))
+    .map((path) => `./${path.replace(/index\.html$/, '')}`)
+    .sort();
+
+test('walks the demo and the explainer', () => {
+    expect(PAGES).toEqual(expect.arrayContaining(['./', './about/']));
+});
+
+for (const path of PAGES) {
+    test(`ends ${path} on the footer's links, then its notice and the link to the privacy notice`, async ({
+        page,
+    }) => {
+        await page.goto(path);
+        const footer = page.getByRole('contentinfo');
+        await expect(footer).toBeVisible();
+        await expect(footer).not.toContainText(/portfolio project/i);
+
+        const lines = footer.locator('p');
+        await expect(lines).toHaveCount(2);
+        await expect(lines.nth(0).getByRole('link')).toHaveText([
+            'How it works',
+            'Source on GitHub',
+            'MIT license',
+        ]);
+        const notice = lines.nth(1);
+        await expect(notice).toHaveText(
+            'The site counts visits with Plausible, without a cookie, and never counts a browser ' +
+                'that sends Global Privacy Control. Privacy'
+        );
+        const privacy = notice.getByRole('link');
+        await expect(privacy).toHaveText('Privacy');
+        await expect(privacy).toHaveAttribute('href', 'https://jasonsdevspace.com/privacy/');
+        await expect(privacy).not.toHaveAttribute('aria-current');
+    });
+}

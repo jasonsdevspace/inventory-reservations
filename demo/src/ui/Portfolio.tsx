@@ -5,15 +5,24 @@ import { DemoFooter, PortfolioStrip } from '@jasonsdevspace/design-kit/react';
  * its footer below it, with this demo's links in them.
  *
  * The strip answers the questions a visitor has on landing, who made this, what it shows and where
- * the code is, and nothing more. The footer is the exit after a long scroll and carries the rest.
+ * the code is, and nothing more. The footer is the exit after a long scroll: a line of links, then
+ * what the site counts of a visit and the way to the privacy notice that says it in full.
  */
 
 export const REPO_URL = 'https://github.com/jasonsdevspace/inventory-reservations';
 /** The explainer, beside the demo wherever the demo is served from. */
 export const ABOUT_URL = './about/';
+/**
+ * The portfolio's privacy notice, which covers the demo, since the demo counts its visits under the
+ * portfolio's site and keeps nothing on the device.
+ */
+export const PRIVACY_URL = 'https://jasonsdevspace.com/privacy/';
+/** What the site counts of a visit, before the footer's link to the privacy notice. */
+export const PRIVACY_NOTICE =
+    'The site counts visits with Plausible, without a cookie, and never counts a browser that sends Global Privacy Control.';
 
 export const Strip = () => <PortfolioStrip about={ABOUT_URL} source={REPO_URL} />;
 
 export const Footer = () => (
-    <DemoFooter name="inventory-reservations" about={ABOUT_URL} source={REPO_URL} />
+    <DemoFooter about={ABOUT_URL} source={REPO_URL} privacy={PRIVACY_URL} notice={PRIVACY_NOTICE} />
 );
