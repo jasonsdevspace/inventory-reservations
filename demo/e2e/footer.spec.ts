@@ -1,4 +1,5 @@
-import { execFileSync } from 'node:child_process';
+import { readdirSync } from 'node:fs';
+import { sep } from 'node:path';
 
 import { expect, test } from '@playwright/test';
 
@@ -10,16 +11,12 @@ import { expect, test } from '@playwright/test';
 
 /**
  * Every page the build serves, as the address it is served at relative to the demo. Each is an
- * index.html the demo keeps in git, and asked of git, so a page not yet added is walked too, and a
- * report or a build that writes one of its own is left out.
+ * index.html in the build the preview serves, so a page the build adds is walked too, and a file
+ * the build never writes is not.
  */
-const PAGES = execFileSync(
-    'git',
-    ['ls-files', '--cached', '--others', '--exclude-standard', '*index.html'],
-    { cwd: new URL('..', import.meta.url), encoding: 'utf8' }
-)
-    .split('\n')
-    .filter((path) => path.length > 0)
+const PAGES = readdirSync(new URL('../dist/', import.meta.url), { recursive: true })
+    .map((path) => path.toString().split(sep).join('/'))
+    .filter((path) => path === 'index.html' || path.endsWith('/index.html'))
     .map((path) => `./${path.replace(/index\.html$/, '')}`)
     .sort();
 

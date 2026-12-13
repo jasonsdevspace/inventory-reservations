@@ -85,7 +85,7 @@ figures, the ledger's colors for a unit taken and given back, and the charts.
 - A unit test renders the kit's strip, footer and skip link for the explainer and holds the
   explainer's hand-written markup to the same words, lines and links, and holds both pages to
   asking for the kit's theme script in their head.
-- A browser test walks every page the demo serves, found from git, and holds each footer to its
+- A browser test walks every page the demo serves, found in the build, and holds each footer to its
   line of links, then the notice and its link to the portfolio's privacy notice.
 - A unit test lets the kit's `"use client"` warning through and fails the build on the same
   directive from another package or the demo's own code, and on another directive from the kit.
