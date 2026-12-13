@@ -344,9 +344,8 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                                                 off={busy}
                                                 onClick={() => shipOrCancel('Ship', order.orderId)}
                                             >
-                                                Ship 1
+                                                Ship 1{' '}
                                                 <span className="dk-visually-hidden">
-                                                    {' '}
                                                     of {order.orderId}
                                                 </span>
                                             </Button>
@@ -356,9 +355,8 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                                                     shipOrCancel('Cancel', order.orderId)
                                                 }
                                             >
-                                                Cancel 1
+                                                Cancel 1{' '}
                                                 <span className="dk-visually-hidden">
-                                                    {' '}
                                                     of {order.orderId}
                                                 </span>
                                             </Button>
@@ -381,7 +379,7 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                                                 <span className="dk-row-title">
                                                     {state.holdId} holds {state.held}
                                                 </span>
-                                                <span className="dk-visually-hidden">, </span>
+                                                <span className="dk-visually-hidden">,</span>{' '}
                                                 <span className="dk-row-detail">
                                                     {expired
                                                         ? 'Expired and no longer counted'
@@ -408,9 +406,8 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                                                         );
                                                     }}
                                                 >
-                                                    Pay and convert
+                                                    Pay and convert{' '}
                                                     <span className="dk-visually-hidden">
-                                                        {' '}
                                                         {state.holdId}
                                                     </span>
                                                 </Button>
@@ -446,9 +443,8 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                                                             )
                                                         }
                                                     >
-                                                        Release
+                                                        Release{' '}
                                                         <span className="dk-visually-hidden">
-                                                            {' '}
                                                             {state.holdId}
                                                         </span>
                                                     </Button>

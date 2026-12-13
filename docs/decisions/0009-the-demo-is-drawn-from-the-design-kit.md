@@ -69,6 +69,8 @@ figures, the ledger's colors for a unit taken and given back, and the charts.
   directive in the kit's own files alone.
 - The strip's first link now reads "Jason Poteet" and leads to the portfolio, as on every demo
   drawn from the kit.
+- The footer is the kit's line of links, then what the site counts of a visit and a link to the
+  portfolio's privacy notice, which covers the demo. It leaves whose work this is to the strip.
 - The page's column is the kit's, wider than the demo's was, and its prose holds to the kit's
   measure.
 - What the store returned sits inside its callout in the demo's reports, since the kit holds a
@@ -81,8 +83,10 @@ figures, the ledger's colors for a unit taken and given back, and the charts.
 ## How it is tested
 
 - A unit test renders the kit's strip, footer and skip link for the explainer and holds the
-  explainer's hand-written markup to the same words and links, and holds both pages to asking for
-  the kit's theme script in their head.
+  explainer's hand-written markup to the same words, lines and links, and holds both pages to
+  asking for the kit's theme script in their head.
+- A browser test walks every page the demo serves, found from git, and holds each footer to its
+  line of links, then the notice and its link to the portfolio's privacy notice.
 - A unit test lets the kit's `"use client"` warning through and fails the build on the same
   directive from another package or the demo's own code, and on another directive from the kit.
 - The browser tests hold every button's, field's and accent link's edge to 3 to 1 in both themes,
