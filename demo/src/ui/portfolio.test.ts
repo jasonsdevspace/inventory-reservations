@@ -58,6 +58,12 @@ const words = (html: string) =>
 const lines = (html: string) =>
     [...html.matchAll(/<p[\s>][\s\S]*?<\/p>/g)].map(([line]) => words(line));
 
+/** Each paragraph in markup, as the classes it takes, so a line the kit spaces is written so too. */
+const lineClasses = (html: string) =>
+    [...html.matchAll(/<p(\s[^>]*)?>/g)].map(
+        ([, attributes = '']) => /class="([^"]*)"/.exec(attributes)?.[1] ?? ''
+    );
+
 describe('whose demo this is', () => {
     const html = renderToStaticMarkup(createElement(App));
 
@@ -143,6 +149,7 @@ describe('the explainer', () => {
             expect(drawn).not.toBe('');
             expect(words(written)).toBe(words(drawn));
             expect(lines(written)).toEqual(lines(drawn));
+            expect(lineClasses(written)).toEqual(lineClasses(drawn));
             expect(links(written)).toEqual(links(drawn));
         });
     }
