@@ -74,17 +74,17 @@ figures, the ledger's colors for a unit taken and given back, and the charts.
 - The page's column is the kit's, wider than the demo's was, and its prose holds to the kit's
   measure.
 - What the store returned sits inside its callout in the demo's reports, since the kit holds a
-  disclosure's summary to its target there too. Under "Try to break it" it sits under its callout,
-  since that callout is live and the kit's callout has no place for it outside the message a screen
-  reader reads again, as jasonsdevspace/design-kit#1298 sets out.
+  disclosure's summary to its target there too. Under "Try to break it" the callout is live, so it
+  sits in the callout's detail, inside its box but outside the message a screen reader reads, where
+  opening it reads nothing again.
 - Adding the kit's components added about 3 KB of gzipped script and 11 KB of gzipped style, inside
   the Lighthouse budgets.
 
 ## How it is tested
 
 - A unit test renders the kit's strip, footer and skip link for the explainer and holds the
-  explainer's hand-written markup to the same words, lines and links, and holds both pages to
-  asking for the kit's theme script in their head.
+  explainer's hand-written markup to the same words, lines, classes on each line and links, and
+  holds both pages to asking for the kit's theme script in their head.
 - A browser test walks every page the demo serves, found in the build, and holds each footer to its
   line of links, then the notice and its link to the portfolio's privacy notice.
 - A unit test lets the kit's `"use client"` warning through and fails the build on the same
@@ -92,4 +92,6 @@ figures, the ledger's colors for a unit taken and given back, and the charts.
 - The browser tests hold every button's, field's and accent link's edge to 3 to 1 in both themes,
   an off button to its own colors, the focus ring to the accent, every summary and standalone link
   to a target at least 24 pixels tall, and both pages to the policy that names the kit's script.
+- A browser test holds the live region of the rules panel's answer to its message alone, with what
+  the store returned in the same callout's detail.
 - axe and Lighthouse audit both pages as before.

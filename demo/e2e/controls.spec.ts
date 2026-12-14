@@ -253,7 +253,8 @@ test('makes every summary and standalone link a target at least 24px tall', asyn
 /*
  * What the store returned sits inside the callout that answers in the demo's reports, and its
  * summary keeps the 24 pixel target there, where the callout's text is smaller. Under "Try to
- * break it" the callout is live, so what was returned sits outside the message it reads out.
+ * break it" the callout is live, so what was returned sits in the callout's detail, inside its box
+ * but outside the message it reads out.
  */
 test('draws what the store returned inside a report, its summary at least 24px tall', async ({
     page,
@@ -281,9 +282,23 @@ test("keeps what the store returned out of the rules panel's live message", asyn
         rules.getByRole('button', { name: 'Fix it with a compensating entry' })
     ).toBeVisible();
     await rules.getByRole('button', { name: 'Run reconciliation' }).click();
-    await expect(rules.getByRole('status').filter({ hasText: 'found a problem' })).toBeVisible();
+    const message = rules.getByRole('status').filter({ hasText: 'found a problem' });
+    await expect(message).toBeVisible();
     await expect(rules.locator('details')).toHaveCount(1);
     await expect(rules.locator('[role=status] details')).toHaveCount(0);
+
+    // The live region holds the tone's word and the message alone, and what was returned sits in
+    // the same callout's detail, after the message.
+    await expect(message).toHaveText('Error: Reconciliation found a problem, and fixed nothing.');
+    const callout = message.locator(
+        'xpath=parent::*[contains(concat(" ", @class, " "), " dk-callout ")]'
+    );
+    await expect(callout).toHaveCount(1);
+    const detail = callout.locator(':scope > .dk-callout-detail');
+    await expect(detail.locator('summary')).toHaveText('What the store returned');
+    await detail.locator('summary').click();
+    await expect(detail.getByRole('region', { name: 'What the store returned' })).toBeVisible();
+    await expect(message).toHaveText('Error: Reconciliation found a problem, and fixed nothing.');
 });
 
 /*
