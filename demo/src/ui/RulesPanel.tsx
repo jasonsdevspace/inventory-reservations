@@ -203,8 +203,8 @@ export const RulesPanel = ({
 
 /**
  * What Postgres answered, read out as it arrives, with what it returned in the callout's detail.
- * The callout is live, and its message is read whole whenever it changes, so what was returned
- * sits in the detail, outside the message, where opening it reads nothing again.
+ * The callout is live, and a change inside its message is read out again, so what was returned
+ * sits in the detail, outside the message, where opening it reads nothing.
  */
 const Answer = ({ report }: { readonly report: Report | undefined }) => (
     <Callout
