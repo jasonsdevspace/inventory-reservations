@@ -167,7 +167,9 @@
                     Many stores share one database, and a query that forgets its filter shows
                     everyone's rows. In the demo, Acme and Globex are two stores sharing one
                     database. Here the API key decides which store is asking, and the database
-                    checks again on every row, so a query that forgets gets nothing, not everything.
+                    checks again on every row. A query that forgets its filter still sees only its
+                    own store's stock, and one that never says which store is asking gets nothing,
+                    never everything.
                     <a href="../#rules"
                         >Under "Try to break it", find "Read stock without saying whose" and press
                         "Try it".</a
@@ -231,8 +233,11 @@
                 <p class="dk-explainer-number" aria-hidden="true">04</p>
                 <h2 id="who">Who made it</h2>
                 <p>
-                    Jason Poteet, as a portfolio project. If this is the kind of work you are hiring
-                    for,
+                    Jason Poteet, as a portfolio project. Why he built it and the choices behind it
+                    are on
+                    <a href="https://jasonsdevspace.com/projects/inventory-reservations/"
+                        >the inventory-reservations page on his portfolio</a
+                    >. If this is the kind of work you are hiring for,
                     <a href="https://jasonsdevspace.com/#contact">get in touch</a>.
                 </p>
             </section>
