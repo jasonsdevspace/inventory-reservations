@@ -709,7 +709,7 @@ Each module sits in its own folder with its tests and any files it reads.
 <summary>What each folder holds</summary>
 
 - `demo/` holds the browser demo, the same store on Postgres in the page, with `about/`, the page
-  on how it works. Both pages are drawn from the design kit.
+  on how it works. Both pages are drawn from design-kit, my design system.
 - `src/domain/` holds the business logic, with no I/O.
     - `commands/` holds place, ship and cancel.
     - `holds/` holds checkout holds and their expiry.

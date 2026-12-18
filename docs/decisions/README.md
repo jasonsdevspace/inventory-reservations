@@ -24,5 +24,5 @@ design.
    the tracker bundled from npm under one site for the domain, each address cut back to its path,
    and nothing counted when the browser sends Global Privacy Control.
 9. [The demo is drawn from the design kit, in its own palette](0009-the-demo-is-drawn-from-the-design-kit.md):
-   the kit pinned from npm, its theme script named in the policy by its hash, the demo's colors on
-   the kit's roles, and what stayed the demo's own.
+   design-kit pinned from npm, its theme script named in the policy by its hash, the demo's colors on
+   its roles, and what stayed the demo's own.
