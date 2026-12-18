@@ -33,8 +33,8 @@ finding fails the pull request.
 
 ## Where it works
 
-The pages are built for the design kit's browser floor, the build target in
-`demo/vite.config.ts`, and the demo needs WebAssembly, since Postgres runs in the page as WebAssembly. Both pages follow the
+The pages are built for design-kit's browser floor, the build target in `demo/vite.config.ts`, and
+the demo needs WebAssembly, since Postgres runs in the page as WebAssembly. Both pages follow the
 system's light or dark setting unless the visitor has chosen a theme on jasonsdevspace.com.
 
 ## Known limitations
