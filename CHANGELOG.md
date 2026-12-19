@@ -4,6 +4,14 @@ The service follows semantic versioning. Until 1.0.0, a minor version can change
 
 Each version is released from a tag on main. The release workflow checks the tag against this file and the package version, scans again the image the deploy workflow published for that commit once CI had checked it, and tags that same image with the version. It then creates a GitHub release with the version's entry as its notes.
 
+## 0.5.1
+
+A security release. Deploy it in place of 0.5.0, whose image carries an old Node. The API and the schema are unchanged.
+
+- **A current Node.** The image moves from Debian 12 to Debian 13, which brings Node 24.24.0 in place of 24.14.0 and the security fixes released between them. Distroless had stopped building the Node image 0.5.0 was built on. [Decision record 7](https://github.com/jasonsdevspace/inventory-reservations/blob/main/docs/decisions/0007-publish-only-what-was-scanned.md).
+- **Nothing excused in the scan.** The new image has no high or critical finding with a fix available, so every accepted finding is removed.
+- **No rollback after a refused commit.** When Postgres refuses a serializable transaction at its commit, the service no longer sends a rollback for a transaction that has already ended, which had put a warning in the database's log.
+
 ## 0.5.0
 
 The first tagged release.
