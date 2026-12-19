@@ -6,4 +6,4 @@
 # applying, so an acceptance is reviewed again rather than kept forever.
 # Each is scoped to the package its reason covers, so the same advisory found
 # anywhere else still fails the scan.
-vulnerabilities: []
+vulnerabilities:

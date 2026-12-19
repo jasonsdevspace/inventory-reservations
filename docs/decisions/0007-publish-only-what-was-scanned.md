@@ -73,7 +73,7 @@ repository alone, so no job holds both. Nothing is rebuilt along the way.
 - The first scan found OpenSSL advisories in Debian's `libssl3` in the distroless runtime. Nothing
   in the image loads that library, because Node links its own OpenSSL, so they are accepted with
   that reason, scoped to `libssl3`, until the next distroless rebuild ships the fix. That rebuild
-  never came, because distroless had stopped building its Debian 12 images. The runtime moved to
+  never came, because distroless had stopped building its Debian 12 Node images. The runtime moved to
   Debian 13 in December 2026, which carries the fixes, and every acceptance was removed.
 - The scan does not see Node in the runtime image, which is a binary rather than a package. The
   Debian 12 image had kept a Node from February 2026 through several security releases, and nothing
