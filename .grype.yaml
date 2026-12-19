@@ -1,0 +1,8 @@
+# What the weekly Grype scan leaves out.
+#
+# Grype is here for what Trivy cannot see, the Node binary in the runtime image. Debian's packages
+# are Trivy's, which lists a finding with no fix yet without failing on it. Grype would fail on
+# those every week, with nothing to be done until Debian ships the fix.
+ignore:
+    - package:
+          type: deb

@@ -75,9 +75,13 @@ repository alone, so no job holds both. Nothing is rebuilt along the way.
   that reason, scoped to `libssl3`, until the next distroless rebuild ships the fix. That rebuild
   never came, because distroless had stopped building its Debian 12 Node images. The runtime moved
   to Debian 13 in December 2026, which carries the fixes, and every acceptance was removed.
-- The scan does not see Node in the runtime image, which is a binary rather than a package. The
-  Debian 12 image had kept a Node from February 2026 through several security releases, and nothing
-  here reported it. A base image that is no longer built has to be noticed by a person.
+- Trivy does not see Node in the runtime image, which is a binary rather than a package. The Debian
+  12 image had kept a Node from February 2026 through several security releases, and nothing here
+  reported it. Grype identifies the binary by its version, so since December 2026 it scans the
+  published image every week and fails on a high or critical finding. It leaves Debian's packages to
+  Trivy, and runs weekly rather than in CI, so an advisory published overnight never blocks a merge.
+- Nothing reports that a base image is no longer built. An old Node is the sign of it, and the
+  Dockerfile says how to move.
 - Every acceptance has a deadline someone has to meet. That is the point, and it is also work: an
   entry that lapses fails CI on main and stops publishing until it is fixed or reviewed.
 - A pull request that bumps a base image can fail because it fixed something, when an acceptance
