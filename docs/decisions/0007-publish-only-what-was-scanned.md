@@ -78,9 +78,10 @@ repository alone, so no job holds both. Nothing is rebuilt along the way.
 - Trivy does not see Node in the runtime image, which is a binary rather than a package. The Debian
   12 image had kept a Node from February 2026 through several security releases, and nothing here
   reported it. Grype identifies the binary by its version, so since December 2026 it scans the image
-  published as `main` every week and fails on a high or critical finding in Node. It leaves Debian's
-  packages and the npm ones to Trivy, and runs weekly rather than in CI, so an advisory published
-  overnight never blocks a merge. It does not scan a released version again.
+  published as `main` and the latest released version every week, and fails on a high or critical
+  finding in Node. It leaves Debian's packages and the npm ones to Trivy, and runs weekly rather
+  than in CI, so an advisory published overnight never blocks a merge. A released version is never
+  rebuilt, so its failure lasts until the next release.
 - Nothing reports that a base image is no longer built. An old Node is the sign of it, and the
   Dockerfile says how to move.
 - Every acceptance has a deadline someone has to meet. That is the point, and it is also work: an
