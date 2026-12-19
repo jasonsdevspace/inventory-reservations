@@ -407,9 +407,11 @@ their own step without failing it, since the fix is the next base image or relea
 opens that pull request. A finding that does not apply is accepted in `.trivyignore.yaml`, scoped to
 one package, with the reason and a date the acceptance expires, so it is looked at again rather than
 kept forever. A check in CI, and a weekly scheduled run, warn thirty days before an acceptance
-expires, and fail on one that no longer matches anything in its package. The acceptances there today
-cover two of Debian's libraries in the runtime image: OpenSSL, which nothing loads, because Node
-carries its own, and glibc, whose bug needs a setuid program, and the image holds none.
+expires, and fail on one that no longer matches anything in its package. Nothing is accepted today.
+
+The scan reads Debian's packages and the npm ones, and does not see the Node the runtime image
+carries. That Node is kept current by its image being rebuilt, so the Dockerfile says when the image
+has to move to a newer Debian release by hand.
 
 </details>
 
