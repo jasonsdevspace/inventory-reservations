@@ -9,8 +9,11 @@ Each version is released from a tag on main. The release workflow checks the tag
 A security release. Deploy it in place of 0.5.0, whose image carries an old Node. The API and the schema are unchanged.
 
 - **A current Node.** The image moves from Debian 12 to Debian 13, which brings Node 24.24.0 in place of 24.14.0 and the security fixes released between them. Distroless had stopped building the Node image 0.5.0 was built on. [Decision record 7](https://github.com/jasonsdevspace/inventory-reservations/blob/main/docs/decisions/0007-publish-only-what-was-scanned.md).
-- **Nothing excused in the scan.** The new image has no high or critical finding with a fix available, so every accepted finding is removed.
+- **Fastify 5.12.10.** It replaces 5.12.7 and brings the security fixes released since.
+- **Nothing excused in the scan.** The scan finds nothing high or critical with a fix available in the new image, so every accepted finding is removed.
+- **Signed build provenance.** GitHub now signs where and how the image was built. Check it with `gh attestation verify oci://ghcr.io/jasonsdevspace/inventory-reservations:0.5.1 --repo jasonsdevspace/inventory-reservations`.
 - **No rollback after a refused commit.** When Postgres refuses a serializable transaction at its commit, the service no longer sends a rollback for a transaction that has already ended, which had put a warning in the database's log.
+- **Tested on Postgres 19.** CI and the Compose file now run Postgres 19. 0.5.0 was tested on Postgres 18.
 
 ## 0.5.0
 
