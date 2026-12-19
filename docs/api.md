@@ -1,9 +1,9 @@
 # Call the API from a terminal
 
 With the service running, as the README says under [Run the service](../README.md#run-the-service),
-every request needs an API key. The demo data includes two merchants, **Acme** (`demo-key-acme`) and
-**Globex** (`demo-key-globex`). Acme starts with these four products, and Globex with 11 of its own
-`DEMO-1`.
+every request but `GET /health` and `GET /ready` needs an API key. The demo data includes two
+merchants, **Acme** (`demo-key-acme`) and **Globex** (`demo-key-globex`). Acme starts with these
+four products, and Globex with 11 of its own `DEMO-1`.
 
 | SKU              | On hand | Already reserved | Available |
 | ---------------- | ------- | ---------------- | --------- |
@@ -29,7 +29,10 @@ every request needs an API key. The demo data includes two merchants, **Acme** (
 
 ## A walk through it
 
-Run the steps in order on fresh demo data, since some start from what an earlier step left.
+Run the steps in order on fresh demo data, since some start from what an earlier step left. To start
+fresh, run `docker compose down` and then `docker compose up -d`, since the database is kept in
+memory.
+
 Responses are shown formatted below. Add `| jq` to a command if you have it installed.
 
 ### 1. Check stock, where reserved units are not for sale
