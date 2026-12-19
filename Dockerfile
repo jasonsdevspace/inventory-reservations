@@ -5,7 +5,7 @@
 # the attack surface is the Node runtime and this application rather than a
 # general purpose Linux userland.
 
-# Built on Debian 12, the release the distroless runtime is based on. Alpine
+# Built on Debian 13, the release the distroless runtime is based on. Alpine
 # uses musl rather than glibc, and a native dependency compiled against one
 # fails to load against the other. Nothing here is native today, which is why
 # the mismatch worked, and why it would have broken the day something was.
@@ -15,7 +15,12 @@
 # what ships. The tag stays beside the digest for the reader. Dependabot
 # refreshes the digests weekly, as a pull request that CI builds and scans
 # before anyone merges it.
-FROM node:24-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54 AS build
+#
+# Distroless names the Debian release in the image, and its support policy ends a Node image three
+# months after Debian's next release. The tag stays up with nothing new under it, so Dependabot has
+# nothing to propose, and the Node inside it stops getting fixes with no scan to say so. Moving to
+# the next Debian release is done by hand, in all three stages at once.
+FROM node:24-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7 AS build
 WORKDIR /app
 # The repository's .npmrc comes in with the package files, so npm in the image runs no install
 # script and fetches no git or URL dependency, as it does in the checkout.
@@ -27,12 +32,12 @@ RUN npm run build
 
 # Production dependencies only, resolved separately so the dev toolchain never
 # reaches the final image.
-FROM node:24-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54 AS dependencies
+FROM node:24-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7 AS dependencies
 WORKDIR /app
 COPY .npmrc package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts
 
-FROM gcr.io/distroless/nodejs24-debian12:latest@sha256:61f4f4341db81820c24ce771b83d202eb6452076f58628cd536cc7d94a10978b AS runtime
+FROM gcr.io/distroless/nodejs24-debian13:latest@sha256:51e7a46572a894c9c7be64145d557fc3f9ae167d52b86aa9dcf8daea99d06e55 AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 
