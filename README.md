@@ -2,11 +2,11 @@
 
 **An inventory service that keeps two customers from buying the last unit of the same product.**
 
-It is a Node and TypeScript service over Postgres. What is promised to orders is kept as a history
-that is never changed, beside the count on hand, so when the warehouse count disagrees there is
-something to compare it with. The demo runs this service's own store code against Postgres in the
-page, with the same schema, roles and row level security as a deployment, so there is nothing to
-install.
+When two people order the last unit at the same moment, one gets it and the other is told it is
+gone. Every order, shipment and cancellation stays in a history that is never edited, so when the
+warehouse count disagrees there is something to compare it with. It is a Node and TypeScript service
+over Postgres, and the demo runs its own code against Postgres in your browser, so there is nothing
+to install.
 
 **[Open the demo](https://jasonsdevspace.com/inventory-reservations/)** ·
 [Read how it works](https://jasonsdevspace.com/inventory-reservations/about/) ·
@@ -140,6 +140,9 @@ Each record names the option it rejected and what the choice costs.
    One site for the whole domain, no cookie, only paths sent, and nothing counted under Global
    Privacy Control, at the cost of about 3 KB of script on both pages and counts an ad blocker can
    lower.
+9. [The demo is drawn from the design kit, in its own palette](docs/decisions/0009-the-demo-is-drawn-from-the-design-kit.md).
+   A release pinned from npm, drawn in the demo's own colors, at the cost of about 3 KB of script
+   and 11 KB of style, gzipped.
 
 <details>
 <summary>Where a stale answer is acceptable, and where it is not</summary>
@@ -295,7 +298,7 @@ is held to is in [ACCESSIBILITY.md](docs/ACCESSIBILITY.md).
 | ----------------------------------------------------------------- | ---------------------- | ------------------------ |
 | [Docker Desktop](https://www.docker.com/products/docker-desktop/) | running the service    | `docker compose version` |
 | [Git](https://git-scm.com/downloads)                              | cloning the repo       | `git --version`          |
-| [Node.js 24](https://nodejs.org/)                                 | running the tests only | `node --version`         |
+| [Node.js 24](https://nodejs.org/)                                 | the tests and the demo | `node --version`         |
 
 Docker Desktop includes Compose. On Linux, Docker Engine with the Compose plugin works the same.
 
@@ -338,9 +341,9 @@ The tests use the Postgres container started above, so leave it running.
     npm run prepare
     ```
 
-2. Run every check CI runs: type checking, linting, formatting, a prose check, a check that
-   everything names the Node version in `.nvmrc`, a check that npm runs no install scripts, and the
-   tests.
+2. Run the checks CI runs on the service's code: type checking, linting, formatting, a prose check,
+   a check that everything names the Node version in `.nvmrc`, a check that npm runs no install
+   scripts, and the tests.
 
     ```bash
     npm run verify
@@ -351,7 +354,8 @@ Use `npm test` instead for watch mode while you work.
 ### Check the demo
 
 The demo carries [a page on how it works](https://jasonsdevspace.com/inventory-reservations/about/)
-in plain words, linked from its strip, built beside it and held to the same audit.
+in plain words, linked from its strip, built beside it and held to the same audit. The demo runs
+this service's own store code, with the same schema, roles and row level security as a deployment.
 
 <details>
 <summary>What CI checks on the demo</summary>
@@ -404,7 +408,8 @@ opens that pull request. A finding that does not apply is accepted in `.trivyign
 one package, with the reason and a date the acceptance expires, so it is looked at again rather than
 kept forever. A check in CI, and a weekly scheduled run, warn thirty days before an acceptance
 expires, and fail on one that no longer matches anything in its package. The acceptances there today
-cover Debian's OpenSSL in the runtime image, which nothing loads, because Node carries its own.
+cover two of Debian's libraries in the runtime image: OpenSSL, which nothing loads, because Node
+carries its own, and glibc, whose bug needs a setuid program, and the image holds none.
 
 </details>
 
@@ -439,32 +444,14 @@ trivy image --severity HIGH,CRITICAL --ignore-unfixed \
 
 ## Call the API from a terminal
 
-With the service running, every request needs an API key. The demo data includes two merchants,
-**Acme** (`demo-key-acme`) and **Globex** (`demo-key-globex`). Acme starts with these four products,
-and Globex with 11 of its own `DEMO-1`.
-
-| SKU              | On hand | Already reserved | Available |
-| ---------------- | ------- | ---------------- | --------- |
-| `DEMO-1`         | 5       | 0                | 5         |
-| `DEMO-SCARCE`    | 1       | 0                | 1         |
-| `DEMO-PLENTIFUL` | 500     | 0                | 500       |
-| `DEMO-COMMITTED` | 10      | 3                | 7         |
-
-Run the steps in order on fresh demo data, since some start from what an earlier step left.
-Responses are shown formatted below. Add `| jq` to a command if you have it installed.
-
-<details>
-<summary>1. Check stock, where reserved units are not for sale</summary>
-
-`DEMO-COMMITTED` has ten on hand, but three are reserved for an order that has
-not shipped, so seven are available. `held` counts units set aside in checkouts, covered in step 6.
+With the service running, ask what the demo merchant Acme has of one product.
 
 ```bash
 curl localhost:8080/inventory/DEMO-COMMITTED \
   --header 'x-api-key: demo-key-acme'
 ```
 
-It answers this.
+Ten are on hand and three are reserved for an order that has not shipped, so seven are available.
 
 ```json
 {
@@ -476,221 +463,9 @@ It answers this.
 }
 ```
 
-</details>
-
-<details>
-<summary>2. Place an order, which a retry never places twice</summary>
-
-The idempotency key makes the request safe to retry.
-
-```bash
-curl localhost:8080/orders \
-  --header 'x-api-key: demo-key-acme' \
-  --header 'content-type: application/json' \
-  --header 'idempotency-key: first-order' \
-  --data '{ "sku": "DEMO-1", "orderId": "order-1", "quantity": 2 }'
-```
-
-It answers this.
-
-```json
-{
-    "entries": [
-        { "sku": "DEMO-1", "orderId": "order-1", "quantity": -2, "reason": "order_placed" }
-    ],
-    "physicalDelta": 0
-}
-```
-
-Run the same command again. You get the same answer and no second order is placed. Add `--include`
-to see the `idempotency-replayed: true` header that marks it as a repeat.
-
-</details>
-
-<details>
-<summary>3. Ship it, which lowers stock on hand but not available stock</summary>
-
-The goods leave the warehouse, so stock on hand drops from 5 to 3. Available stock
-stays at 3, because those two units were already spoken for.
-
-```bash
-curl localhost:8080/orders/order-1/shipments \
-  --header 'x-api-key: demo-key-acme' \
-  --header 'content-type: application/json' \
-  --data '{ "sku": "DEMO-1", "quantity": 2 }'
-
-curl localhost:8080/inventory/DEMO-1 \
-  --header 'x-api-key: demo-key-acme'
-```
-
-The second command answers this.
-
-```json
-{
-    "sku": "DEMO-1",
-    "onHand": 3,
-    "reserved": 0,
-    "held": 0,
-    "available": 3
-}
-```
-
-</details>
-
-<details>
-<summary>4. Ask for more than exists, and the order is refused with a 409</summary>
-
-The order is refused with a 409 that says what was available.
-
-```bash
-curl localhost:8080/orders \
-  --header 'x-api-key: demo-key-acme' \
-  --header 'content-type: application/json' \
-  --data '{ "sku": "DEMO-SCARCE", "orderId": "order-2", "quantity": 4 }'
-```
-
-It answers this.
-
-```json
-{
-    "error": {
-        "kind": "insufficient_salable",
-        "requested": 4,
-        "available": 1
-    }
-}
-```
-
-</details>
-
-<details>
-<summary>5. Switch merchants, and see only that merchant's stock</summary>
-
-Globex has its own `DEMO-1`, untouched by anything Acme did.
-
-```bash
-curl localhost:8080/inventory/DEMO-1 \
-  --header 'x-api-key: demo-key-globex'
-```
-
-It answers this.
-
-```json
-{
-    "sku": "DEMO-1",
-    "onHand": 11,
-    "reserved": 0,
-    "held": 0,
-    "available": 11
-}
-```
-
-</details>
-
-<details>
-<summary>6. Hold stock at checkout, where a hold paid in time always becomes an order</summary>
-
-Set the last unit of `DEMO-SCARCE` aside while a shopper pays. It stops being available straight
-away, and the hold expires on its own after 15 minutes if nobody pays.
-
-```bash
-curl localhost:8080/holds \
-  --header 'x-api-key: demo-key-acme' \
-  --header 'content-type: application/json' \
-  --data '{ "sku": "DEMO-SCARCE", "holdId": "cart-1", "quantity": 1 }'
-
-curl localhost:8080/inventory/DEMO-SCARCE \
-  --header 'x-api-key: demo-key-acme'
-```
-
-The second command answers this.
-
-```json
-{
-    "sku": "DEMO-SCARCE",
-    "onHand": 1,
-    "reserved": 0,
-    "held": 1,
-    "available": 0
-}
-```
-
-When the payment goes through, convert the hold into an order. This never fails for lack of
-stock, because the unit was already set aside. A hold that has expired is answered with a 410 and
-the quantity available instead.
-
-```bash
-curl localhost:8080/holds/cart-1/conversions \
-  --header 'x-api-key: demo-key-acme' \
-  --header 'content-type: application/json' \
-  --header 'idempotency-key: pay-cart-1' \
-  --data '{ "sku": "DEMO-SCARCE", "orderId": "order-3" }'
-```
-
-The unit now shows under `reserved` instead of `held`, and ships like any other order.
-
-</details>
-
-<details>
-<summary>7. Break the ledger on purpose, so reconciliation finds it and a person fixes it</summary>
-
-Write an entry straight into the database as its owner, the way a hand-written fix or a bug might.
-This one cancels five units of an order that never reserved any.
-
-```bash
-docker compose exec postgres psql -U reservations -c \
-  "insert into reservations (merchant_id, sku, order_id, quantity, reason)
-   values ('acme', 'DEMO-PLENTIFUL', 'order-9', 5, 'order_canceled')"
-```
-
-Run reconciliation the way production would, through the image.
-
-```bash
-docker compose run --rm reconcile
-```
-
-It answers this.
-
-```json
-{
-    "merchantId": "acme",
-    "kind": "order_over_released",
-    "sku": "DEMO-PLENTIFUL",
-    "orderId": "order-9",
-    "net": 5
-}
-```
-
-It exits with status 1, which is what a scheduler would alert on. It does not fix anything. A
-person decides the cancellation was entered by mistake, and records that with a compensating
-entry, so the mistake and its fix both stay in the history.
-
-```bash
-docker compose exec postgres psql -U reservations -c \
-  "insert into reservations (merchant_id, sku, order_id, quantity, reason)
-   values ('acme', 'DEMO-PLENTIFUL', 'order-9', -5, 'adjustment')"
-
-docker compose run --rm reconcile
-```
-
-The second run reports nothing wrong and exits 0.
-
-</details>
-
-### All endpoints
-
-| Endpoint                         | What it does                                    |
-| -------------------------------- | ----------------------------------------------- |
-| `GET /inventory/:sku`            | Stock on hand, reserved and available           |
-| `POST /orders`                   | Reserve stock for an order                      |
-| `POST /orders/:id/shipments`     | Ship some or all of an order                    |
-| `POST /orders/:id/cancellations` | Release some or all of an order                 |
-| `POST /holds`                    | Set stock aside for a checkout                  |
-| `POST /holds/:id/extensions`     | Give an active checkout more time               |
-| `POST /holds/:id/conversions`    | Turn a hold into an order                       |
-| `POST /holds/:id/releases`       | End a hold early, when a cart is abandoned      |
-| `GET /health`                    | Whether the process is alive                    |
-| `GET /ready`                     | Whether it can serve traffic, database included |
+[The API guide](docs/api.md) lists every endpoint and goes on from here. It places an order and
+retries it, ships it, asks for more than exists, switches merchants, holds stock at checkout, and
+breaks the ledger on purpose for reconciliation to find.
 
 ### Stop it
 
@@ -732,6 +507,8 @@ Each module sits in its own folder with its tests and any files it reads.
     - `seed/` holds the demo data.
     - `security/` holds the tests for tenant isolation and database rights.
     - `testkit/` holds the shared test helpers.
+- `docs/` holds the API guide in `api.md`, how to deploy and run the service in `operations.md`, the
+  accessibility statement, the benchmarks and the decision records.
 - `scripts/` holds the check of the image scan's accepted findings, the run summaries and the tests
   that read the whole repository.
 
