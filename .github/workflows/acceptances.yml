@@ -8,7 +8,8 @@ name: Acceptances
 # date fails it, and a failed scheduled run is emailed to the repository's
 # owner, so the review happens before the date rather than after it.
 #
-# A second job looks for a Node with known vulnerabilities in the same image.
+# A second job looks for a Node with known vulnerabilities in the same image,
+# and in the latest released version, which is never rebuilt.
 # Trivy reads packages and does not see the Node binary, and an image whose
 # base is no longer rebuilt keeps its Node with nothing else to say so.
 on:
@@ -74,7 +75,7 @@ jobs:
 
     # It needs no sign in, since the image is public, and can read nothing but this repository.
     node:
-        name: Scan the image's Node
+        name: Scan the Node in main and in the latest release
         runs-on: ubuntu-26.04
         timeout-minutes: 10
         permissions:
@@ -90,10 +91,32 @@ jobs:
 
             # Fails on a high or critical finding whether or not a fix is listed, since Node's own
             # findings can arrive without one.
-            - name: Scan with Grype
+            - name: Scan main with Grype
               uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
               with:
                   image: ${{ env.IMAGE }}:main
+                  config: .grype.yaml
+                  severity-cutoff: high
+                  output-format: table
+
+            # Read from the latest release, so a new version needs no change here. It runs even when
+            # main's scan has failed, so each image's result always shows.
+            - name: Find the latest released version
+              id: release
+              if: ${{ !cancelled() }}
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+                  echo "The latest released version is ${tag#v}"
+                  echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+
+            # Fails each week until a version with a fixed Node is released.
+            - name: Scan the latest release with Grype
+              if: ${{ !cancelled() && steps.release.outcome == 'success' }}
+              uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+              with:
+                  image: ${{ env.IMAGE }}:${{ steps.release.outputs.version }}
                   config: .grype.yaml
                   severity-cutoff: high
                   output-format: table
