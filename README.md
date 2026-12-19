@@ -409,9 +409,11 @@ one package, with the reason and a date the acceptance expires, so it is looked 
 kept forever. A check in CI, and a weekly scheduled run, warn thirty days before an acceptance
 expires, and fail on one that no longer matches anything in its package. Nothing is accepted today.
 
-The scan reads Debian's packages and the npm ones, and does not see the Node the runtime image
-carries. That Node is kept current by its image being rebuilt, so the Dockerfile says when the image
-has to move to a newer Debian release by hand.
+That scan, by Trivy, reads Debian's packages and the npm ones, and does not see the Node the runtime
+image carries. A second scanner, Grype, does, and checks the image published as `main` every week.
+It fails on a high or critical vulnerability in that Node, which means the base image is behind or
+has stopped being rebuilt. The Dockerfile says how to move to a newer one. A released version is not
+scanned again, so a fix that reaches `main` needs a release to reach anyone running one.
 
 </details>
 

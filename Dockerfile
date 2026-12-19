@@ -18,8 +18,8 @@
 #
 # Distroless names the Debian release in the image, and its support policy ends a Node image three
 # months after Debian's next release. The tag stays up with nothing new under it, so Dependabot has
-# nothing to propose, and the Node inside it stops getting fixes with no scan to say so. Moving to
-# the next Debian release is done by hand, in all three stages at once.
+# nothing to propose, and the Node inside it stops getting fixes, which the weekly Grype scan
+# reports. Moving to the next Debian release is done by hand, in all three stages at once.
 FROM node:24-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7 AS build
 WORKDIR /app
 # The repository's .npmrc comes in with the package files, so npm in the image runs no install
