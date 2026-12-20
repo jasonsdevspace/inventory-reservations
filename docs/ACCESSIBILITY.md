@@ -3,8 +3,9 @@
 The service in this repository is an API with nothing to use in a browser, so this statement
 covers its demo page at
 [jasonsdevspace.com/inventory-reservations](https://jasonsdevspace.com/inventory-reservations/) and
-the page beside it on how it works, and the not-found page an address with no page shows. Each is
-built to meet the Web Content Accessibility Guidelines, WCAG 2.2, at level AA.
+the page beside it on how it works. Both are built to meet the Web Content Accessibility
+Guidelines, WCAG 2.2, at level AA, and so is the not-found page, which an address with no page
+shows.
 
 ## How it is checked
 
@@ -14,6 +15,9 @@ finding fails the pull request.
 - **Automated audits.** axe audits the demo page once Postgres has started in it, again after an
   order is placed and the merchant switched, and the page on how it works, each in Chromium at a
   desktop size and a phone size.
+- **The not-found page.** axe audits it in the light theme and the dark one, at 1280 pixels wide, and
+  at 320 at one and two times the text size, where it does not scroll sideways. Its skip link, its
+  links and their size are held there too, and it is opened with script turned off.
 - **Edges of controls.** Every button and text field that is not unavailable on both pages, and the
   link drawn as a button that opens the demo, holds its edge at 3 to 1 against what it sits on and
   against its own fill, in the light theme and the dark one. Where its fill is its edge, as on the
@@ -29,10 +33,7 @@ finding fails the pull request.
 - **Target size.** Every disclosure summary on the demo page and every link that stands alone on
   both pages is at least 24 pixels tall.
 - **Reflow.** The page on how it works does not scroll sideways at a desktop size or a phone size.
-- **The not-found page.** axe audits it in the light theme and the dark one, at 1280 pixels wide, and
-  at 320 at one and two times the text size, where it does not scroll sideways. Its skip link, its
-  links and their size are held there too, and it is opened with script turned off.
-- **Lighthouse.** The demo page and the page on how it works each score a hundred for accessibility.
+- **Lighthouse.** Both pages score a hundred for accessibility.
 
 ## Where it works
 
