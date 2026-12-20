@@ -3,8 +3,8 @@
 The service in this repository is an API with nothing to use in a browser, so this statement
 covers its demo page at
 [jasonsdevspace.com/inventory-reservations](https://jasonsdevspace.com/inventory-reservations/) and
-the page beside it on how it works. Both are built to meet the Web Content Accessibility
-Guidelines, WCAG 2.2, at level AA.
+the page beside it on how it works, and the not-found page an address with no page shows. Each is
+built to meet the Web Content Accessibility Guidelines, WCAG 2.2, at level AA.
 
 ## How it is checked
 
@@ -29,12 +29,15 @@ finding fails the pull request.
 - **Target size.** Every disclosure summary on the demo page and every link that stands alone on
   both pages is at least 24 pixels tall.
 - **Reflow.** The page on how it works does not scroll sideways at a desktop size or a phone size.
-- **Lighthouse.** Both pages score a hundred for accessibility.
+- **The not-found page.** axe audits it in the light theme and the dark one, at 1280 pixels wide, and
+  at 320 at one and two times the text size, where it does not scroll sideways. Its skip link, its
+  links and their size are held there too, and it is opened with script turned off.
+- **Lighthouse.** The demo page and the page on how it works each score a hundred for accessibility.
 
 ## Where it works
 
 The pages are built for design-kit's browser floor, the build target in `demo/vite.config.ts`, and
-the demo needs WebAssembly, since Postgres runs in the page as WebAssembly. Both pages follow the
+the demo needs WebAssembly, since Postgres runs in the page as WebAssembly. Every page follows the
 system's light or dark setting unless the visitor has chosen a theme on jasonsdevspace.com.
 
 ## Known limitations

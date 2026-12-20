@@ -1,10 +1,11 @@
 import { expect, type Page, test } from '@playwright/test';
 
 /*
- * Both pages carry a Content Security Policy that allows only their own origin, images as data
+ * Every page carries a Content Security Policy that allows only its own origin, images as data
  * URLs, the one inline script, the WebAssembly Postgres runs as and a connection to Plausible.
  * Anything a page does that the policy refuses shows up as a violation, so the demo boots and
- * places an order and the explainer opens with every violation collected, and none is allowed.
+ * places an order and the explainer and the not-found page open with every violation collected, and
+ * none is allowed.
  */
 
 const watch = async (page: Page): Promise<string[]> => {
@@ -22,7 +23,7 @@ const watch = async (page: Page): Promise<string[]> => {
     return refused;
 };
 
-test('the demo and the explainer run within their policy', async ({ page }) => {
+test('the demo, the explainer and the not-found page run within their policy', async ({ page }) => {
     const refused = await watch(page);
 
     await page.goto('.');
@@ -40,9 +41,11 @@ test('the demo and the explainer run within their policy', async ({ page }) => {
     await live.getByRole('button', { name: 'Place an order' }).click();
     await expect(live.getByText(/^Success: Order order-1 for 1/)).toBeVisible();
 
-    await page.goto('./about/');
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveCount(1);
+    for (const path of ['./about/', './404.html']) {
+        await page.goto(path);
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveCount(1);
+    }
 
     expect(refused).toEqual([]);
 });

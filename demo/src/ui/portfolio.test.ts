@@ -10,6 +10,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
+import notFoundHtml from '../../404.html?raw';
 import aboutHtml from '../../about/index.html?raw';
 import indexHtml from '../../index.html?raw';
 import { App } from './App.js';
@@ -17,10 +18,10 @@ import { ABOUT_URL, PRIVACY_NOTICE, PRIVACY_URL, REPO_URL } from './Portfolio.js
 
 /*
  * The strip, the footer and the skip link say whose demo this is, and they are the design kit's.
- * The demo draws them from the kit's components, and the explainer, which has no React, writes the
- * same markup by hand, so it is held here to what the components draw for it. Rendered to markup
- * with no browser, which is enough to hold the links, their words, their order and the landmarks
- * they sit in.
+ * The demo draws them from the kit's components, and the explainer and the not-found page, which
+ * have no React, write the same markup by hand, so each is held here to what the components draw
+ * for it. Rendered to markup with no browser, which is enough to hold the links, their words, their
+ * order and the landmarks they sit in.
  */
 
 const LICENSE_URL = `${REPO_URL}/blob/main/LICENSE`;
@@ -116,63 +117,86 @@ describe('whose demo this is', () => {
     });
 });
 
-describe('the explainer', () => {
-    // What the kit's components draw for the explainer, whose link to itself is relative to it.
-    const kit = renderToStaticMarkup(
-        createElement('div', null, [
-            createElement(SkipLink, { key: 'skip' }),
-            createElement(PortfolioStrip, {
-                key: 'strip',
-                about: './',
-                source: REPO_URL,
-                current: 'about',
-            }),
-            createElement(DemoFooter, {
-                key: 'footer',
-                about: './',
-                source: REPO_URL,
-                privacy: PRIVACY_URL,
-                notice: PRIVACY_NOTICE,
-                current: 'about',
-            }),
-        ])
-    );
+/*
+ * The pages written by hand, with the addresses each writes for the pages beside it. The explainer
+ * links to itself from where it is, and the not-found page, served at any depth, from the folder the
+ * site is served under.
+ */
+for (const { page, html, about, current } of [
+    { page: 'the explainer', html: aboutHtml, about: './', current: 'about' },
+    {
+        page: 'the not-found page',
+        html: notFoundHtml,
+        about: '%BASE_URL%about/',
+        current: undefined,
+    },
+] as const) {
+    describe(page, () => {
+        // What the kit's components draw for the page.
+        const kit = renderToStaticMarkup(
+            createElement('div', null, [
+                createElement(SkipLink, { key: 'skip' }),
+                createElement(PortfolioStrip, {
+                    key: 'strip',
+                    about,
+                    source: REPO_URL,
+                    ...(current && { current }),
+                }),
+                createElement(DemoFooter, {
+                    key: 'footer',
+                    about,
+                    source: REPO_URL,
+                    privacy: PRIVACY_URL,
+                    notice: PRIVACY_NOTICE,
+                    ...(current && { current }),
+                }),
+            ])
+        );
 
-    for (const [what, tag, className] of [
-        ['skip link', 'a', 'dk-skip'],
-        ['strip', 'nav', 'dk-strip-links'],
-        ['footer', 'footer', 'dk-footer'],
-    ] as const) {
-        it(`writes the ${what} the kit draws`, () => {
-            const drawn = piece(kit, tag, className);
-            const written = piece(aboutHtml, tag, className);
-            expect(drawn).not.toBe('');
-            expect(words(written)).toBe(words(drawn));
-            expect(lines(written)).toEqual(lines(drawn));
-            expect(lineClasses(written)).toEqual(lineClasses(drawn));
-            expect(links(written)).toEqual(links(drawn));
+        for (const [what, tag, className] of [
+            ['skip link', 'a', 'dk-skip'],
+            ['strip', 'nav', 'dk-strip-links'],
+            ['footer', 'footer', 'dk-footer'],
+        ] as const) {
+            it(`writes the ${what} the kit draws`, () => {
+                const drawn = piece(kit, tag, className);
+                const written = piece(html, tag, className);
+                expect(drawn).not.toBe('');
+                expect(words(written)).toBe(words(drawn));
+                expect(lines(written)).toEqual(lines(drawn));
+                expect(lineClasses(written)).toEqual(lineClasses(drawn));
+                expect(links(written)).toEqual(links(drawn));
+            });
+        }
+
+        it('opens every strip link in the same tab', () => {
+            const strip = piece(html, 'nav', 'dk-strip-links');
+            expect(strip).not.toBe('');
+            expect(strip).not.toContain('target=');
         });
-    }
 
-    it('opens every strip link in the same tab', () => {
-        const strip = piece(aboutHtml, 'nav', 'dk-strip-links');
-        expect(strip).not.toBe('');
-        expect(strip).not.toContain('target=');
+        it('sits the strip in the kit strip, after the skip link and before the page', () => {
+            expect(html.indexOf('class="dk-skip"')).toBeLessThan(
+                html.indexOf('<div class="dk-strip">')
+            );
+            expect(html.indexOf('<div class="dk-strip">')).toBeLessThan(html.indexOf('<main'));
+        });
     });
+}
 
-    it('sits the strip in the kit strip, after the skip link and before the page', () => {
-        expect(aboutHtml.indexOf('class="dk-skip"')).toBeLessThan(
-            aboutHtml.indexOf('<div class="dk-strip">')
-        );
-        expect(aboutHtml.indexOf('<div class="dk-strip">')).toBeLessThan(
-            aboutHtml.indexOf('<main')
-        );
-    });
+it('the not-found page starts every link from the folder the site is served under', () => {
+    // The build leaves a link's address as it is written, so one written from the page or from the
+    // domain works on this machine and leads nowhere on the live site.
+    const hrefs = links(notFoundHtml).map(({ href }) => href);
+    expect(hrefs.length).toBeGreaterThan(0);
+    expect(
+        hrefs.filter((href) => !/^(?:%BASE_URL%|https:\/\/|#main-content$)/.test(href ?? ''))
+    ).toEqual([]);
 });
 
 describe('the theme the portfolio saved', () => {
-    it('is set before the first paint on both pages, by the kit script in the head', () => {
-        for (const page of [indexHtml, aboutHtml]) {
+    it('is set before the first paint on every page, by the kit script in the head', () => {
+        for (const page of [indexHtml, aboutHtml, notFoundHtml]) {
             expect(page.indexOf(THEME_PLACEHOLDER)).toBeGreaterThan(-1);
             expect(page.indexOf(THEME_PLACEHOLDER)).toBeLessThan(page.indexOf('</head>'));
         }
