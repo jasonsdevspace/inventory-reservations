@@ -119,23 +119,20 @@ for (const { width, scale } of SCREENS) {
     });
 }
 
-test.describe('by touch', () => {
-    test.use({ hasTouch: true });
+test("a chart's open readout stays on the screen as a phone is turned upright", async ({
+    page,
+}) => {
+    await openAt(page, '.', 844, 1);
+    await started(page);
+    // The second chart sits beside the first here and under it on the narrow screen, so its first
+    // point moves from the middle of the screen to the left edge.
+    const chart = page.locator('.chart').nth(1);
+    // Opened by the event alone. A pointer left where it was would leave the chart as the screen
+    // changes and close the readout, where a finger lifted from a phone does not.
+    await chart.locator('.hit').first().dispatchEvent('mouseover');
+    await expect(chart.getByRole('status')).toBeVisible();
 
-    // A tap leaves the readout open, where a mouse leaves the chart as the screen changes.
-    test("a chart's open readout stays on the screen as a phone is turned upright", async ({
-        page,
-    }) => {
-        await openAt(page, '.', 844, 1);
-        await started(page);
-        // The second chart sits beside the first here and under it on the narrow screen, so its
-        // first point moves from the middle of the screen to the left edge.
-        const chart = page.locator('.chart').nth(1);
-        await chart.locator('.hit').first().tap();
-        await expect(chart.getByRole('status')).toBeVisible();
-
-        await page.setViewportSize({ width: 390, height: 844 });
-        await expect.poll(() => page.evaluate(PAST_THE_EDGE)).toEqual([]);
-        await expect(chart.getByRole('status')).toBeVisible();
-    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(() => page.evaluate(PAST_THE_EDGE)).toEqual([]);
+    await expect(chart.getByRole('status')).toBeVisible();
 });
