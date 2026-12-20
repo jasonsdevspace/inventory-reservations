@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 
 export interface Series {
     readonly name: string;
@@ -16,9 +16,31 @@ interface Props {
     readonly series: readonly Series[];
 }
 
-const WIDTH = 360;
+const FULL_WIDTH = 360;
 const HEIGHT = 200;
 const PAD = { top: 12, right: 92, bottom: 30, left: 44 };
+
+/*
+ * The drawing scales with its column, its words with it. A column narrower than FULL_COLUMN, the
+ * least one in styles.css where the screen has the room, would shrink them past reading. So there
+ * the drawing itself is narrower, which keeps the words their size and gives the lines less room.
+ * LEAST_WIDTH is as narrow as it goes, which still leaves the buyer counts clear of one another.
+ */
+const FULL_COLUMN = 19;
+const LEAST_WIDTH = 240;
+
+/** How wide to draw, in the drawing's own units, for a column as wide as this many rem. */
+const drawnWidth = (rem: number): number =>
+    Math.min(FULL_WIDTH, Math.max(LEAST_WIDTH, Math.round((rem / FULL_COLUMN) * FULL_WIDTH)));
+
+/** Moves a readout that would pass the screen's edge back inside it. */
+const keepOnScreen = (readout: HTMLDivElement | null) => {
+    if (!readout) return;
+    readout.style.marginLeft = '0';
+    const { left, right } = readout.getBoundingClientRect();
+    const past = Math.max(0, right - document.documentElement.clientWidth);
+    readout.style.marginLeft = `${left < 0 ? -left : -past}px`;
+};
 
 /** A round upper bound and tick step for an axis that starts at zero. */
 const niceScale = (max: number): { top: number; step: number } => {
@@ -41,7 +63,24 @@ export const LineChart = ({ title, unit, categories, categoryLabel, series }: Pr
     const id = useId();
     const [hover, setHover] = useState<number | undefined>(undefined);
     const { top, step } = niceScale(Math.max(...series.flatMap((s) => s.values)));
-    const plotW = WIDTH - PAD.left - PAD.right;
+    const plot = useRef<HTMLDivElement>(null);
+    const readout = useRef<HTMLDivElement>(null);
+    const [width, setWidth] = useState(FULL_WIDTH);
+    // Measured before the first paint, so a narrow screen never sees the wide drawing.
+    useLayoutEffect(() => {
+        const box = plot.current;
+        if (!box) return undefined;
+        const measure = () => {
+            const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+            setWidth(drawnWidth(box.clientWidth / rem));
+        };
+        measure();
+        const resized = new ResizeObserver(measure);
+        resized.observe(box);
+        return () => resized.disconnect();
+    }, []);
+    useLayoutEffect(() => keepOnScreen(readout.current), [hover, width]);
+    const plotW = width - PAD.left - PAD.right;
     const plotH = HEIGHT - PAD.top - PAD.bottom;
     const x = (i: number) =>
         PAD.left + (categories.length === 1 ? 0 : (i / (categories.length - 1)) * plotW);
@@ -61,9 +100,9 @@ export const LineChart = ({ title, unit, categories, categoryLabel, series }: Pr
                     ))}
                 </span>
             </figcaption>
-            <div className="chart-plot">
+            <div className="chart-plot" ref={plot}>
                 <svg
-                    viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+                    viewBox={`0 0 ${width} ${HEIGHT}`}
                     role="img"
                     aria-label={`${title}. ${series
                         .map((s) => `${s.name}: ${s.values.map(format).join(', ')} ${unit}`)
@@ -165,7 +204,8 @@ export const LineChart = ({ title, unit, categories, categoryLabel, series }: Pr
                 {hover !== undefined && (
                     <div
                         className="tooltip"
-                        style={{ left: `${(x(hover) / WIDTH) * 100}%` }}
+                        ref={readout}
+                        style={{ left: `${(x(hover) / width) * 100}%` }}
                         role="status"
                     >
                         <b>

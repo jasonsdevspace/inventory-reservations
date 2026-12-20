@@ -58,7 +58,7 @@
 
 .breakdown-figures {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
     gap: var(--dk-space-2);
     margin: 0;
 }
@@ -105,10 +105,13 @@
     }
 }
 
-/* The race: each buyer's lane and the ledger's, beside one another where they fit. */
+/*
+ * The race: each buyer's lane and the ledger's, beside one another where they fit. A column in the
+ * page's grids gives way to a screen narrower than its least width, so nothing runs past the edge.
+ */
 .lanes {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
     gap: var(--dk-space-3);
 }
 
@@ -167,7 +170,7 @@
 /* The benchmark's charts, as many to a row as fit. */
 .charts {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr));
     gap: var(--dk-space-5);
 }
 
@@ -250,12 +253,14 @@
     transform: translateX(-50%);
     display: grid;
     gap: 2px;
+    /* As wide as its words, and on a narrow chart no wider than the chart, where they wrap. */
+    width: max-content;
+    max-width: 100%;
     padding: var(--dk-space-2) var(--dk-space-3);
     border-radius: var(--dk-radius-large);
     border: 1px solid var(--dk-line);
     background: var(--dk-raised);
     font-size: var(--dk-text-caption);
-    white-space: nowrap;
     pointer-events: none;
     box-shadow: var(--dk-shadow-raised);
 }
