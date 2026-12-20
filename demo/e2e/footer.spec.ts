@@ -10,18 +10,18 @@ import { expect, test } from '@playwright/test';
  */
 
 /**
- * Every page the build serves, as the address it is served at relative to the demo. Each is an
- * index.html in the build the preview serves, so a page the build adds is walked too, and a file
- * the build never writes is not.
+ * Every page the build serves, as the address it is served at relative to the demo. Each is an HTML
+ * file in the build the preview serves, so a page the build adds is walked too, and a file the
+ * build never writes is not.
  */
 const PAGES = readdirSync(new URL('../dist/', import.meta.url), { recursive: true })
     .map((path) => path.toString().split(sep).join('/'))
-    .filter((path) => path === 'index.html' || path.endsWith('/index.html'))
+    .filter((path) => path.endsWith('.html'))
     .map((path) => `./${path.replace(/index\.html$/, '')}`)
     .sort();
 
-test('walks the demo and the explainer', () => {
-    expect(PAGES).toEqual(expect.arrayContaining(['./', './about/']));
+test('walks the demo, the explainer and the not-found page', () => {
+    expect(PAGES).toEqual(expect.arrayContaining(['./', './404.html', './about/']));
 });
 
 for (const path of PAGES) {

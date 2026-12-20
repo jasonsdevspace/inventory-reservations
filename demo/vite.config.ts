@@ -26,7 +26,9 @@ import { pagePolicy } from './src/page-policy.js';
  * The explainer at about/ is a second page, so it is listed as an input
  * beside the demo's own, or the build would leave it out. Its entry only
  * starts the visit counter, so the counter is the one script chunk the two
- * pages share and the explainer never loads the demo's database client.
+ * pages share and the explainer never loads the demo's database client. The
+ * not-found page, 404.html, is a third. GitHub Pages serves it for an address
+ * that has none, and it names no entry, so it loads a sheet and no script.
  *
  * A bundler warning fails the build, as build-logs.ts explains. Vite's
  * notice that a chunk is large is printed by Vite itself, never reaches that
@@ -60,6 +62,7 @@ export default defineConfig({
             input: {
                 main: fileURLToPath(new URL('./index.html', import.meta.url)),
                 about: fileURLToPath(new URL('./about/index.html', import.meta.url)),
+                notFound: fileURLToPath(new URL('./404.html', import.meta.url)),
             },
         },
     },
