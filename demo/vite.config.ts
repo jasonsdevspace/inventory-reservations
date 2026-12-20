@@ -1,4 +1,5 @@
 /// <reference types="vitest/config" />
+import { statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { browserFloor, themeScriptPlugin } from '@jasonsdevspace/design-kit/vite';
@@ -14,6 +15,9 @@ import { pagePolicy } from './src/page-policy.js';
  *
  * PGlite ships its own WebAssembly and data files and loads them relative to
  * itself, which the dependency optimizer would break by moving the module.
+ *
+ * The build writes in the size of PGlite's data file, which the page checks its download against,
+ * since PGlite answers one of the wrong size with an error that says nothing.
  *
  * DEMO_BASE is the path the site is served under. GitHub Pages serves a
  * project site from /<repository>/. Left unset, the base is /, which is
@@ -42,6 +46,11 @@ export default defineConfig({
     base: process.env.DEMO_BASE ?? '/',
     plugins: [react(), themeScriptPlugin(), pagePolicy()],
     server: { fs: { allow: ['..'] } },
+    define: {
+        PGLITE_DATA_BYTES: statSync(
+            fileURLToPath(import.meta.resolve('@electric-sql/pglite/pglite.data'))
+        ).size,
+    },
     optimizeDeps: { exclude: ['@electric-sql/pglite'] },
     build: {
         target: browserFloor(),

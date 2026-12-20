@@ -2,6 +2,7 @@ import { Callout, SkipLink } from '@jasonsdevspace/design-kit/react';
 import { useEffect, useRef, useState } from 'react';
 
 import { bootDemoDatabase, type DemoDatabase } from '../db/boot.js';
+import { downloadDatabaseFiles } from '../db/files.js';
 import { Benchmark } from './Benchmark.js';
 import { Demo } from './Demo.js';
 import { ABOUT_URL, Footer, REPO_URL, Strip } from './Portfolio.js';
@@ -77,13 +78,14 @@ export const App = () => {
     useLandOnSection(boot.state === 'ready');
 
     useEffect(() => {
-        booting ??= bootDemoDatabase();
+        booting ??= downloadDatabaseFiles().then(bootDemoDatabase);
         booting.then(
             (demo) => setBoot({ state: 'ready', demo }),
             (error: unknown) =>
                 setBoot({
                     state: 'failed',
-                    message: error instanceof Error ? error.message : String(error),
+                    // PGlite can stop with an object of its own that holds no words.
+                    message: error instanceof Error ? error.message : 'it stopped while starting',
                 })
         );
     }, []);
