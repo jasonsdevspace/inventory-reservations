@@ -9,6 +9,7 @@ import {
     DEMO_STOCK,
 } from '../../../src/postgres/seed/demo-data.js';
 import { createStore, type Store } from '../../../src/postgres/store/store.js';
+import type { DatabaseFiles } from './files.js';
 import { createPglitePool } from './pglite-pool.js';
 
 /** The role the service connects as, created by the project's own roles.sql. */
@@ -31,9 +32,11 @@ export interface DemoDatabase {
  * files the migration applies, unmodified, so what the page enforces is what
  * the service enforces. The demo data is the same as `docker compose up`
  * seeds. Only the API keys are left out, since nothing here authenticates.
+ *
+ * The page hands in the files it downloaded. Without them, as under Node, PGlite reads its own.
  */
-export const bootDemoDatabase = async (): Promise<DemoDatabase> => {
-    const db = await PGlite.create();
+export const bootDemoDatabase = async (files?: DatabaseFiles): Promise<DemoDatabase> => {
+    const db = await PGlite.create({ ...files });
 
     await db.exec(schemaSql);
     // roles.sql reads the application role's password from a setting, as the
