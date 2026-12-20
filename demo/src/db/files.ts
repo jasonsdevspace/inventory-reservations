@@ -13,11 +13,11 @@ export interface DatabaseFiles {
 }
 
 const lost = (cause: unknown) =>
-    new Error('a file it needs did not arrive, so check the connection and reload the page', {
+    new Error('a file it needs did not arrive. Check your connection, then reload the page', {
         cause,
     });
 const damaged = (cause: unknown) =>
-    new Error('a file it needs arrived damaged, so reload the page to try again', { cause });
+    new Error('a file it needs arrived damaged. Reload the page to try again', { cause });
 
 /** A file as whatever `read` makes of it, or an error that says in words what went wrong. */
 const download = async <T>(url: string, read: (response: Response) => Promise<T>): Promise<T> => {
@@ -27,8 +27,8 @@ const download = async <T>(url: string, read: (response: Response) => Promise<T>
     if (!response.ok) {
         throw new Error(
             response.status === 404
-                ? 'a file it needs is missing from the site'
-                : `the site answered with error ${String(response.status)} for a file it needs`
+                ? "a file it needs is missing from the site. Reload the page, and if that doesn't help, try again later"
+                : `the site answered with error ${String(response.status)} for a file it needs. Wait a minute, then reload the page`
         );
     }
     try {

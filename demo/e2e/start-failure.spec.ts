@@ -12,12 +12,17 @@ const FAILURES = [
     {
         how: 'is lost with the connection',
         fail: (route: Route) => route.abort('connectionreset'),
-        says: 'a file it needs did not arrive, so check the connection and reload the page',
+        says: 'a file it needs did not arrive. Check your connection, then reload the page',
     },
     {
         how: 'answers 404',
         fail: (route: Route) => route.fulfill({ status: 404, body: 'Not found' }),
-        says: 'a file it needs is missing from the site',
+        says: "a file it needs is missing from the site. Reload the page, and if that doesn't help, try again later",
+    },
+    {
+        how: 'answers 503',
+        fail: (route: Route) => route.fulfill({ status: 503, body: 'Unavailable' }),
+        says: 'the site answered with error 503 for a file it needs. Wait a minute, then reload the page',
     },
     {
         how: 'arrives short',
@@ -27,7 +32,7 @@ const FAILURES = [
             const type = response.headers()['content-type'] ?? '';
             await route.fulfill({ status: 200, headers: { 'content-type': type }, body });
         },
-        says: 'a file it needs arrived damaged, so reload the page to try again',
+        says: 'a file it needs arrived damaged. Reload the page to try again',
     },
 ];
 
@@ -55,7 +60,7 @@ for (const { how, fail, says } of FAILURES) {
 
                 release();
                 await expect(message(page)).toContainText(
-                    `Postgres could not start in this browser: ${says}. "Two buyers, one unit" and "What each protection costs" still work.`
+                    `Postgres, the demo's database, could not start: ${says}. "Two buyers, one unit" and "What each protection costs" still work.`
                 );
                 await expect(message(page)).toHaveAttribute('data-before', 'yes');
                 await expect(page.getByText(/^Starting Postgres/)).toHaveCount(0);

@@ -85,7 +85,10 @@ export const App = () => {
                 setBoot({
                     state: 'failed',
                     // PGlite can stop with an object of its own that holds no words.
-                    message: error instanceof Error ? error.message : 'it stopped while starting',
+                    message:
+                        error instanceof Error
+                            ? error.message
+                            : 'it stopped while starting. Reload the page to try again',
                 })
         );
     }, []);
@@ -133,7 +136,7 @@ export const App = () => {
                         ) : null}
                         <Callout tone="danger" live="alert">
                             {boot.state === 'failed'
-                                ? `Postgres could not start in this browser: ${boot.message}. "Two buyers, one unit" and "What each protection costs" still work.`
+                                ? `Postgres, the demo's database, could not start: ${boot.message}. "Two buyers, one unit" and "What each protection costs" still work.`
                                 : null}
                         </Callout>
                     </section>
