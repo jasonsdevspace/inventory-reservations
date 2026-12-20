@@ -96,10 +96,14 @@ for (const colorScheme of ['light', 'dark'] as const) {
             expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
             const wide = await page.evaluate<number>('document.documentElement.scrollWidth');
             expect(wide).toBeLessThanOrEqual(width);
-        }
-        // Each way on is a target on its own, outside a sentence.
-        for (const way of await page.getByRole('main').getByRole('link').all()) {
-            expect((await way.boundingBox())?.height).toBeGreaterThanOrEqual(24);
+            const size = await page.evaluate<string>(
+                'getComputedStyle(document.documentElement).fontSize'
+            );
+            expect(size, 'the text size the browser draws').toBe(`${String(16 * scale)}px`);
+            // Each way on is a target on its own, outside a sentence.
+            for (const way of await page.getByRole('main').getByRole('link').all()) {
+                expect((await way.boundingBox())?.height).toBeGreaterThanOrEqual(24);
+            }
         }
     });
 }

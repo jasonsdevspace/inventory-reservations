@@ -4,8 +4,8 @@ The service in this repository is an API with nothing to use in a browser, so th
 covers its demo page at
 [jasonsdevspace.com/inventory-reservations](https://jasonsdevspace.com/inventory-reservations/) and
 the page beside it on how it works. Both are built to meet the Web Content Accessibility
-Guidelines, WCAG 2.2, at level AA, and so is the not-found page, which an address with no page
-shows.
+Guidelines, WCAG 2.2, at level AA, and so is the not-found page, shown at an address that
+doesn't exist.
 
 ## How it is checked
 
