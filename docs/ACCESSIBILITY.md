@@ -29,6 +29,9 @@ finding fails the pull request.
 - **Target size.** Every disclosure summary on the demo page and every link that stands alone on
   both pages is at least 24 pixels tall.
 - **Reflow.** The page on how it works does not scroll sideways at a desktop size or a phone size.
+  At 320 and 390 pixels wide, at one and two times the text size, nothing on either page reaches
+  past the screen, on the demo page before and after it has been used. A chart's words there stay
+  at least 10 pixels tall.
 - **Lighthouse.** Both pages score a hundred for accessibility.
 
 ## Where it works
@@ -50,7 +53,9 @@ system's light or dark setting unless the visitor has chosen a theme on jasonsde
   states the browser tests find each control by.
 - The criteria a tool cannot judge, such as whether a heading describes its section or a link's
   words say where it leads, are held by no test here.
-- No test checks the demo page itself for sideways scrolling.
+- A chart's words grow with its drawing and not with the visitor's text size, so on a phone at
+  twice the text size they are smaller than the words around them. The table under "Show the
+  numbers" holds the same figures at the visitor's size.
 - No test here runs the pages in forced colors, where the system draws its own colors.
 - In "Two buyers, one unit", the result at the last step is not announced to a screen reader, and
   focus can be lost on that step
