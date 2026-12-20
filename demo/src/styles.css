@@ -188,6 +188,7 @@
 
 .chart figcaption {
     display: grid;
+    align-content: start;
     gap: var(--dk-space-1);
 }
 

@@ -41,6 +41,12 @@ const LARGE = { words: 16, bottom: 44 };
 const drawnWidth = (rem: number): number =>
     Math.min(FULL_WIDTH, Math.max(LEAST_WIDTH, Math.round((rem / FULL_COLUMN) * FULL_WIDTH)));
 
+/** A list as it is said, such as "1, 2 and 4". */
+const spoken = (items: readonly string[]): string =>
+    items.length < 2
+        ? items.join('')
+        : `${items.slice(0, -1).join(', ')} and ${items.at(-1) ?? ''}`;
+
 /** A round upper bound and tick step for an axis that starts at zero. */
 const niceScale = (max: number): { top: number; step: number } => {
     const raw = Math.max(max, 1) / 4;
@@ -118,7 +124,7 @@ export const LineChart = ({
                 always tall enough for the longest and the plot never moves. */}
             <div className="chart-numbers" aria-hidden="true">
                 <p className={chosen === undefined ? 'shown' : undefined}>
-                    Point at or tap the chart for its numbers
+                    Point or tap here, or open &ldquo;Show the numbers&rdquo;
                 </p>
                 {categories.map((category, i) => (
                     <p key={category} className={chosen === i ? 'shown' : undefined}>
@@ -135,7 +141,7 @@ export const LineChart = ({
                 viewBox={`0 0 ${width} ${HEIGHT}`}
                 fontSize={words}
                 role="img"
-                aria-label={`${title}. ${series
+                aria-label={`${title}, at ${spoken(categories.map(String))} ${categoryLabel.toLowerCase()}. ${series
                     .map((s) => `${s.name}: ${s.values.map(format).join(', ')} ${unit}`)
                     .join('. ')}`}
             >
@@ -222,7 +228,6 @@ export const LineChart = ({
                         width={plotW / Math.max(categories.length - 1, 1)}
                         height={plotH}
                         onMouseEnter={() => setChosen(i)}
-                        onFocus={() => setChosen(i)}
                     />
                 ))}
             </svg>

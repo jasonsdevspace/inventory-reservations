@@ -75,7 +75,7 @@ const CHART_WORDS = `[...document.querySelectorAll('.chart svg')].map((svg) => {
 })`;
 
 /** What a chart says before a point is chosen, where the point's numbers then show. */
-const HINT = 'Point at or tap the chart for its numbers';
+const HINT = 'Point or tap here, or open “Show the numbers”';
 
 /** How far down the page each plot sits, and the table's button under the charts. */
 const PLACES = `[...document.querySelectorAll('.chart svg, #benchmark-numbers')].map(
@@ -98,7 +98,7 @@ for (const { width, scale } of SCREENS) {
         await page.getByRole('button', { name: 'Hold for checkout' }).click();
         await expect(page.getByText('cart-1 holds 1')).toBeVisible();
         await page.getByText('What the store returned').first().click();
-        await page.getByText('Show the numbers').click();
+        await page.getByText('Show the numbers', { exact: true }).click();
         await page.getByRole('button', { name: /^Try it: Edit it as/ }).click();
         await expect(page.getByText(/Postgres refused it/)).toBeVisible();
         expect(await page.evaluate(PAST_THE_EDGE)).toEqual([]);
@@ -155,7 +155,7 @@ for (const width of [320, 390, 1280]) {
                 }
             }
 
-            await page.getByText('Show the numbers').hover();
+            await page.getByText('Show the numbers', { exact: true }).hover();
             await expect(page.locator('.crosshair')).toHaveCount(0);
             await expect(page.getByText(HINT)).toHaveCount(3);
             await expect(page.getByText(HINT).last()).toBeVisible();
@@ -163,3 +163,57 @@ for (const width of [320, 390, 1280]) {
         });
     }
 }
+
+/** The text spacing WCAG 1.4.12 asks a page to bear, as a visitor's own style sheet sets it. */
+const TEXT_SPACING = `* {
+    line-height: 1.5 !important;
+    letter-spacing: 0.12em !important;
+    word-spacing: 0.16em !important;
+}
+p {
+    margin-bottom: 2em !important;
+}`;
+
+test.describe('beside one another', () => {
+    // The visitor's style sheet is added to the page as a style tag, which the page's own policy
+    // refuses.
+    test.use({ bypassCSP: true });
+
+    // Widths where charts share a row and only some of their titles take a second line.
+    for (const { width, spaced } of [
+        { width: 710, spaced: true },
+        { width: 1050, spaced: true },
+    ]) {
+        const at = `at ${String(width)} pixels${spaced ? ' with wider text spacing' : ''}`;
+
+        test(`each chart's legend sits right under its title's words, ${at}`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 900 });
+            await page.goto('.');
+            await started(page);
+            if (spaced) await page.addStyleTag({ content: TEXT_SPACING });
+            // Charts in a row share the height of the tallest heading, which a short one must
+            // not spread between its title and its legend.
+            const gaps = await page.evaluate<
+                number[]
+            >(`[...document.querySelectorAll('.chart')].map(
+                (chart) => {
+                    const words = document.createRange();
+                    words.selectNodeContents(chart.querySelector('.chart-title'));
+                    return Math.round(chart.querySelector('.legend').getBoundingClientRect().top -
+                        words.getBoundingClientRect().bottom);
+                }
+            )`);
+            expect(new Set(gaps).size, `the gaps under the titles, ${gaps.join(', ')}`).toBe(1);
+        });
+    }
+});
+
+test("a chart's label names the buyers each number belongs to", async ({ page }) => {
+    await page.goto('.');
+    await started(page);
+    const labels = await page.evaluate<string[]>(
+        `[...document.querySelectorAll('.chart svg')].map((svg) => svg.getAttribute('aria-label'))`
+    );
+    expect(labels).toHaveLength(3);
+    for (const label of labels) expect(label).toContain('at 1, 2, 4, 8, 16 and 32 buyers.');
+});
