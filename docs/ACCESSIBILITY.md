@@ -36,6 +36,9 @@ finding fails the pull request.
   At 320 and 390 pixels wide, at one and two times the text size, nothing on either page reaches
   past the screen, on the demo page before and after it has been used. A chart's words there are
   at least 10 pixels tall, and at least 14 at twice the text size.
+- **A point's numbers.** Pointing at or tapping a chart shows that point's numbers on a line between
+  the legend and the plot. At 320, 390 and 1280 pixels wide, at one and two times the text size,
+  they cover no part of the chart and move nothing on the page.
 - **Lighthouse.** Both pages score a hundred for accessibility.
 
 ## Where it works
@@ -57,6 +60,9 @@ system's light or dark setting unless the visitor has chosen a theme on jasonsde
   states the browser tests find each control by.
 - The criteria a tool cannot judge, such as whether a heading describes its section or a link's
   words say where it leads, are held by no test here.
+- A chart's points answer to a pointer and not to the keyboard. The chart's own label gives a screen
+  reader every number on it, so the line that shows one point's numbers is left out for one, and
+  "Show the numbers" opens the same figures as a table for everyone.
 - On a phone at twice the text size, a chart's words are larger than at the usual size but smaller
   than the words around them. "Show the numbers", right under the charts, opens a table of the same
   figures at the visitor's size.

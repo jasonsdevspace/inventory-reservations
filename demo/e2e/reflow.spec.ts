@@ -2,8 +2,9 @@ import { expect, type Page, test } from '@playwright/test';
 
 /*
  * The pages on a narrow screen and at twice the text size. Nothing reaches past the screen's edge,
- * at rest, once the demo has been used or as a chart's readout opens, and a chart that has less
- * room keeps its words large enough to read and clear of one another.
+ * at rest, once the demo has been used or as a chart shows a point's numbers, and a chart that has
+ * less room keeps its words large enough to read and clear of one another. The numbers for a point
+ * never cover the chart or move the page, here and on a wide screen.
  *
  * Measured in the page, as the browser draws it. The tests' own types have no DOM, so the
  * measuring is written as the page's script.
@@ -73,6 +74,14 @@ const CHART_WORDS = `[...document.querySelectorAll('.chart svg')].map((svg) => {
     };
 })`;
 
+/** What a chart says before a point is chosen, where the point's numbers then show. */
+const HINT = 'Point at or tap the chart for its numbers';
+
+/** How far down the page each plot sits, and the table's button under the charts. */
+const PLACES = `[...document.querySelectorAll('.chart svg, #benchmark-numbers')].map(
+    (element) => Math.round(element.getBoundingClientRect().top + window.scrollY)
+)`;
+
 for (const { width, scale } of SCREENS) {
     const at = `at ${String(width)} pixels and ${String(scale * 100)}% text`;
 
@@ -97,7 +106,7 @@ for (const { width, scale } of SCREENS) {
         const chart = page.locator('.chart').first();
         for (const point of [chart.locator('.hit').last(), chart.locator('.hit').first()]) {
             await point.hover();
-            await expect(chart.getByRole('status')).toBeVisible();
+            await expect(chart.getByText(HINT)).toBeHidden();
             expect(await page.evaluate(PAST_THE_EDGE)).toEqual([]);
         }
 
@@ -119,20 +128,38 @@ for (const { width, scale } of SCREENS) {
     });
 }
 
-test("a chart's open readout stays on the screen as a phone is turned upright", async ({
-    page,
-}) => {
-    await openAt(page, '.', 844, 1);
-    await started(page);
-    // The second chart sits beside the first here and under it on the narrow screen, so its first
-    // point moves from the middle of the screen to the left edge.
-    const chart = page.locator('.chart').nth(1);
-    // Opened by the event alone. A pointer left where it was would leave the chart as the screen
-    // changes and close the readout, where a finger lifted from a phone does not.
-    await chart.locator('.hit').first().dispatchEvent('mouseover');
-    await expect(chart.getByRole('status')).toBeVisible();
+for (const width of [320, 390, 1280]) {
+    for (const scale of [1, 2]) {
+        const at = `at ${String(width)} pixels and ${String(scale * 100)}% text`;
 
-    await page.setViewportSize({ width: 390, height: 844 });
-    await expect.poll(() => page.evaluate(PAST_THE_EDGE)).toEqual([]);
-    await expect(chart.getByRole('status')).toBeVisible();
-});
+        test(`a point's numbers cover no chart and move nothing, ${at}`, async ({ page }) => {
+            await openAt(page, '.', width, scale);
+            await started(page);
+            const places = () => page.evaluate<number[]>(PLACES);
+            const before = await places();
+
+            for (const chart of await page.locator('.chart').all()) {
+                for (const [point, says] of [
+                    [chart.locator('.hit').last(), '32 buyers'],
+                    [chart.locator('.hit').first(), '1 buyer'],
+                ] as const) {
+                    await point.hover();
+                    const count = chart.getByText(says, { exact: true });
+                    await expect(count).toBeVisible();
+                    const numbers = await count.locator('..').boundingBox();
+                    const plot = await chart.getByRole('img').boundingBox();
+                    if (!numbers || !plot) throw new Error('the numbers or the plot have no box');
+                    expect(numbers.y + numbers.height).toBeLessThanOrEqual(plot.y);
+                    await expect(chart.locator('.crosshair')).toHaveCount(1);
+                    expect(await places()).toEqual(before);
+                }
+            }
+
+            await page.getByText('Show the numbers').hover();
+            await expect(page.locator('.crosshair')).toHaveCount(0);
+            await expect(page.getByText(HINT)).toHaveCount(3);
+            await expect(page.getByText(HINT).last()).toBeVisible();
+            expect(await places()).toEqual(before);
+        });
+    }
+}

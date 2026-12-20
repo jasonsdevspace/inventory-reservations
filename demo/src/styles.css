@@ -174,14 +174,21 @@
     gap: var(--dk-space-5);
 }
 
+/*
+ * A chart's heading, numbers and plot share their rows with the charts beside it, so the plots line
+ * up where one chart's words take more lines than another's.
+ */
 .chart {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    row-gap: var(--dk-space-2);
     margin: 0;
 }
 
 .chart figcaption {
     display: grid;
     gap: var(--dk-space-1);
-    margin-bottom: var(--dk-space-2);
 }
 
 .chart-title {
@@ -196,8 +203,7 @@
     color: var(--dk-muted);
 }
 
-.legend i,
-.tooltip i {
+.legend i {
     display: inline-block;
     width: 0.625rem;
     height: 0.625rem;
@@ -206,8 +212,34 @@
     vertical-align: -1px;
 }
 
-.chart-plot {
-    position: relative;
+/*
+ * The numbers for the chosen point, between the legend and the plot. The hint and each point's
+ * numbers share one cell, so the cell is as tall as the longest of them at any width or text size.
+ */
+.chart-numbers {
+    display: grid;
+    font-size: var(--dk-text-caption);
+}
+
+.chart-numbers p {
+    grid-area: 1 / 1;
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--dk-space-3);
+    margin: 0;
+    visibility: hidden;
+}
+
+.chart-numbers .shown {
+    visibility: visible;
+}
+
+.chart-numbers p:first-child {
+    color: var(--dk-muted);
+}
+
+.chart-numbers b {
+    white-space: nowrap;
 }
 
 .chart svg {
@@ -243,22 +275,4 @@
 
 .chart .hit {
     fill: transparent;
-}
-
-.tooltip {
-    position: absolute;
-    top: 0;
-    transform: translateX(-50%);
-    display: grid;
-    gap: 2px;
-    /* As wide as its words, and on a narrow chart no wider than the chart, where they wrap. */
-    width: max-content;
-    max-width: 100%;
-    padding: var(--dk-space-2) var(--dk-space-3);
-    border-radius: var(--dk-radius-large);
-    border: 1px solid var(--dk-line);
-    background: var(--dk-raised);
-    font-size: var(--dk-text-caption);
-    pointer-events: none;
-    box-shadow: var(--dk-shadow-raised);
 }
