@@ -11,14 +11,27 @@ import { expect, type Page, test } from '@playwright/test';
 
 const SCREENS = [320, 390].flatMap((width) => [1, 2].map((scale) => ({ width, scale })));
 
-/** The browser's own default text size, set as a visitor sets it, which every rem is drawn from. */
-const setTextSize = async (page: Page, scale: number) => {
+/**
+ * Opens a page with the browser's own default text size set, as a visitor sets it, which every rem
+ * is drawn from. The session stays attached for the whole test, since the browser goes back to its
+ * usual size at the first page opened after one ends, and the size drawn is checked.
+ */
+const openAt = async (page: Page, path: string, width: number, scale: number) => {
+    await page.setViewportSize({ width, height: 800 });
     const session = await page.context().newCDPSession(page);
     await session.send('Page.setFontSizes', {
         fontSizes: { standard: 16 * scale, fixed: 13 * scale },
     });
-    await session.detach();
+    await page.goto(path);
+    const size = await page.evaluate<string>('getComputedStyle(document.documentElement).fontSize');
+    expect(size, 'the text size the browser draws').toBe(`${String(16 * scale)}px`);
 };
+
+/** The demo once Postgres has started in it, so every part is on the page. */
+const started = (page: Page) =>
+    expect(page.getByRole('region', { name: 'Working with DEMO-1' })).toBeVisible({
+        timeout: 60_000,
+    });
 
 /** What reaches past the screen, but for what a box of its own scrolls, such as a table's frame. */
 const PAST_THE_EDGE = `(() => {
@@ -64,12 +77,8 @@ for (const { width, scale } of SCREENS) {
     const at = `at ${String(width)} pixels and ${String(scale * 100)}% text`;
 
     test(`the demo fits its screen as it is used, ${at}`, async ({ page }) => {
-        await page.setViewportSize({ width, height: 800 });
-        await setTextSize(page, scale);
-        await page.goto('.');
-        await expect(page.getByRole('region', { name: 'Working with DEMO-1' })).toBeVisible({
-            timeout: 60_000,
-        });
+        await openAt(page, '.', width, scale);
+        await started(page);
         expect(await page.evaluate(PAST_THE_EDGE)).toEqual([]);
 
         const next = page.getByRole('button', { name: 'Next step' });
@@ -92,20 +101,41 @@ for (const { width, scale } of SCREENS) {
             expect(await page.evaluate(PAST_THE_EDGE)).toEqual([]);
         }
 
-        // The size the words had on a phone at the usual text size before the chart could narrow.
+        // At the usual text size, the size the words had on a phone before the chart could narrow.
+        // A visitor's larger text draws them larger, though not by as much as the words around them.
+        const least = scale === 1 ? 10 : 14;
         const charts = await page.evaluate<{ smallest: number; touching: string[] }[]>(CHART_WORDS);
         expect(charts.length).toBeGreaterThan(0);
         for (const { smallest, touching } of charts) {
-            expect(smallest).toBeGreaterThanOrEqual(10);
+            expect(smallest).toBeGreaterThanOrEqual(least);
             expect(touching).toEqual([]);
         }
     });
 
     test(`the explainer fits its screen, ${at}`, async ({ page }) => {
-        await page.setViewportSize({ width, height: 800 });
-        await setTextSize(page, scale);
-        await page.goto('./about/');
+        await openAt(page, './about/', width, scale);
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
         expect(await page.evaluate(PAST_THE_EDGE)).toEqual([]);
     });
 }
+
+test.describe('by touch', () => {
+    test.use({ hasTouch: true });
+
+    // A tap leaves the readout open, where a mouse leaves the chart as the screen changes.
+    test("a chart's open readout stays on the screen as a phone is turned upright", async ({
+        page,
+    }) => {
+        await openAt(page, '.', 844, 1);
+        await started(page);
+        // The second chart sits beside the first here and under it on the narrow screen, so its
+        // first point moves from the middle of the screen to the left edge.
+        const chart = page.locator('.chart').nth(1);
+        await chart.locator('.hit').first().tap();
+        await expect(chart.getByRole('status')).toBeVisible();
+
+        await page.setViewportSize({ width: 390, height: 844 });
+        await expect.poll(() => page.evaluate(PAST_THE_EDGE)).toEqual([]);
+        await expect(chart.getByRole('status')).toBeVisible();
+    });
+});

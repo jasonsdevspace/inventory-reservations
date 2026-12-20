@@ -224,12 +224,10 @@
 
 .chart .axis {
     fill: var(--dk-muted);
-    font-size: 12px;
 }
 
 .chart .end-label {
     fill: var(--dk-fg);
-    font-size: 12px;
 }
 
 .chart .marker {

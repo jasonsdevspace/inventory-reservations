@@ -75,21 +75,6 @@ export const Benchmark = () => (
             />
         </div>
 
-        <ul>
-            <li>
-                <b>Row lock holds steady on a hot product.</b> Orders wait in line, so latency grows
-                with the queue, but throughput stays flat and no order is refused.
-            </li>
-            <li>
-                <b>Serializable falls behind on a hot product.</b> Conflicting orders are aborted
-                and retried, the slowest take far longer, and some run out of retries.
-            </li>
-            <li>
-                <b>Serializable pays even with no real race.</b> Postgres tracks its reads by page,
-                and orders for different products share ledger pages, so unrelated orders conflict.
-            </li>
-        </ul>
-
         <details>
             <summary id="benchmark-numbers">Show the numbers</summary>
             <div
@@ -138,6 +123,21 @@ export const Benchmark = () => (
                 </table>
             </div>
         </details>
+
+        <ul>
+            <li>
+                <b>Row lock holds steady on a hot product.</b> Orders wait in line, so latency grows
+                with the queue, but throughput stays flat and no order is refused.
+            </li>
+            <li>
+                <b>Serializable falls behind on a hot product.</b> Conflicting orders are aborted
+                and retried, the slowest take far longer, and some run out of retries.
+            </li>
+            <li>
+                <b>Serializable pays even with no real race.</b> Postgres tracks its reads by page,
+                and orders for different products share ledger pages, so unrelated orders conflict.
+            </li>
+        </ul>
 
         <p className="dk-note">
             The full method is in the{' '}
