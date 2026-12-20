@@ -2,8 +2,9 @@ import { expect, type Page, test } from '@playwright/test';
 
 /*
  * The pages on a narrow screen and at twice the text size. Nothing reaches past the screen's edge,
- * at rest, once the demo has been used or as a chart's readout opens, and a chart that has less
- * room keeps its words large enough to read and clear of one another.
+ * at rest, once the demo has been used or as a chart shows a point's numbers, and a chart that has
+ * less room keeps its words large enough to read and clear of one another. The numbers for a point
+ * never cover the chart or move the page, here and on a wide screen.
  *
  * Measured in the page, as the browser draws it. The tests' own types have no DOM, so the
  * measuring is written as the page's script.
@@ -73,6 +74,14 @@ const CHART_WORDS = `[...document.querySelectorAll('.chart svg')].map((svg) => {
     };
 })`;
 
+/** What a chart says before a point is chosen, where the point's numbers then show. */
+const HINT = 'Point or tap here, or open “Show the numbers”';
+
+/** How far down the page each plot sits, and the table's button under the charts. */
+const PLACES = `[...document.querySelectorAll('.chart svg, #benchmark-numbers')].map(
+    (element) => Math.round(element.getBoundingClientRect().top + window.scrollY)
+)`;
+
 for (const { width, scale } of SCREENS) {
     const at = `at ${String(width)} pixels and ${String(scale * 100)}% text`;
 
@@ -89,7 +98,7 @@ for (const { width, scale } of SCREENS) {
         await page.getByRole('button', { name: 'Hold for checkout' }).click();
         await expect(page.getByText('cart-1 holds 1')).toBeVisible();
         await page.getByText('What the store returned').first().click();
-        await page.getByText('Show the numbers').click();
+        await page.getByText('Show the numbers', { exact: true }).click();
         await page.getByRole('button', { name: /^Try it: Edit it as/ }).click();
         await expect(page.getByText(/Postgres refused it/)).toBeVisible();
         expect(await page.evaluate(PAST_THE_EDGE)).toEqual([]);
@@ -97,7 +106,7 @@ for (const { width, scale } of SCREENS) {
         const chart = page.locator('.chart').first();
         for (const point of [chart.locator('.hit').last(), chart.locator('.hit').first()]) {
             await point.hover();
-            await expect(chart.getByRole('status')).toBeVisible();
+            await expect(chart.getByText(HINT)).toBeHidden();
             expect(await page.evaluate(PAST_THE_EDGE)).toEqual([]);
         }
 
@@ -119,20 +128,92 @@ for (const { width, scale } of SCREENS) {
     });
 }
 
-test("a chart's open readout stays on the screen as a phone is turned upright", async ({
-    page,
-}) => {
-    await openAt(page, '.', 844, 1);
-    await started(page);
-    // The second chart sits beside the first here and under it on the narrow screen, so its first
-    // point moves from the middle of the screen to the left edge.
-    const chart = page.locator('.chart').nth(1);
-    // Opened by the event alone. A pointer left where it was would leave the chart as the screen
-    // changes and close the readout, where a finger lifted from a phone does not.
-    await chart.locator('.hit').first().dispatchEvent('mouseover');
-    await expect(chart.getByRole('status')).toBeVisible();
+for (const width of [320, 390, 1280]) {
+    for (const scale of [1, 2]) {
+        const at = `at ${String(width)} pixels and ${String(scale * 100)}% text`;
 
-    await page.setViewportSize({ width: 390, height: 844 });
-    await expect.poll(() => page.evaluate(PAST_THE_EDGE)).toEqual([]);
-    await expect(chart.getByRole('status')).toBeVisible();
+        test(`a point's numbers cover no chart and move nothing, ${at}`, async ({ page }) => {
+            await openAt(page, '.', width, scale);
+            await started(page);
+            const places = () => page.evaluate<number[]>(PLACES);
+            const before = await places();
+
+            for (const chart of await page.locator('.chart').all()) {
+                for (const [point, says] of [
+                    [chart.locator('.hit').last(), '32 buyers'],
+                    [chart.locator('.hit').first(), '1 buyer'],
+                ] as const) {
+                    await point.hover();
+                    const count = chart.getByText(says, { exact: true });
+                    await expect(count).toBeVisible();
+                    const numbers = await count.locator('..').boundingBox();
+                    const plot = await chart.getByRole('img').boundingBox();
+                    if (!numbers || !plot) throw new Error('the numbers or the plot have no box');
+                    expect(numbers.y + numbers.height).toBeLessThanOrEqual(plot.y);
+                    await expect(chart.locator('.crosshair')).toHaveCount(1);
+                    expect(await places()).toEqual(before);
+                }
+            }
+
+            await page.getByText('Show the numbers', { exact: true }).hover();
+            await expect(page.locator('.crosshair')).toHaveCount(0);
+            await expect(page.getByText(HINT)).toHaveCount(3);
+            await expect(page.getByText(HINT).last()).toBeVisible();
+            expect(await places()).toEqual(before);
+        });
+    }
+}
+
+/** The text spacing WCAG 1.4.12 asks a page to bear, as a visitor's own style sheet sets it. */
+const TEXT_SPACING = `* {
+    line-height: 1.5 !important;
+    letter-spacing: 0.12em !important;
+    word-spacing: 0.16em !important;
+}
+p {
+    margin-bottom: 2em !important;
+}`;
+
+test.describe('beside one another', () => {
+    // The visitor's style sheet is added to the page as a style tag, which the page's own policy
+    // refuses.
+    test.use({ bypassCSP: true });
+
+    // Widths where charts share a row and only some of their titles take a second line.
+    for (const { width, spaced } of [
+        { width: 710, spaced: true },
+        { width: 1050, spaced: true },
+    ]) {
+        const at = `at ${String(width)} pixels${spaced ? ' with wider text spacing' : ''}`;
+
+        test(`each chart's legend sits right under its title's words, ${at}`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 900 });
+            await page.goto('.');
+            await started(page);
+            if (spaced) await page.addStyleTag({ content: TEXT_SPACING });
+            // Charts in a row share the height of the tallest heading, which a short one must
+            // not spread between its title and its legend.
+            const gaps = await page.evaluate<
+                number[]
+            >(`[...document.querySelectorAll('.chart')].map(
+                (chart) => {
+                    const words = document.createRange();
+                    words.selectNodeContents(chart.querySelector('.chart-title'));
+                    return Math.round(chart.querySelector('.legend').getBoundingClientRect().top -
+                        words.getBoundingClientRect().bottom);
+                }
+            )`);
+            expect(new Set(gaps).size, `the gaps under the titles, ${gaps.join(', ')}`).toBe(1);
+        });
+    }
+});
+
+test("a chart's label names the buyers each number belongs to", async ({ page }) => {
+    await page.goto('.');
+    await started(page);
+    const labels = await page.evaluate<string[]>(
+        `[...document.querySelectorAll('.chart svg')].map((svg) => svg.getAttribute('aria-label'))`
+    );
+    expect(labels).toHaveLength(3);
+    for (const label of labels) expect(label).toContain('at 1, 2, 4, 8, 16 and 32 buyers.');
 });

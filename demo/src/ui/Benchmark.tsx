@@ -39,6 +39,8 @@ const pick = (shape: string, measure: (s: Scenario) => number): Series[] =>
         }),
     }));
 
+const buyers = (count: number) => `${String(count)} ${count === 1 ? 'buyer' : 'buyers'}`;
+
 export const Benchmark = () => (
     <section className="dk-panel" id="benchmark" tabIndex={-1} aria-labelledby="benchmark-title">
         <h2 className="dk-panel-title" id="benchmark-title">
@@ -55,22 +57,28 @@ export const Benchmark = () => (
             <LineChart
                 title="Hot product: orders per second"
                 unit="orders/s"
+                suffix="/s"
                 categories={levels}
                 categoryLabel="Buyers"
+                counted={buyers}
                 series={pick('one_sku', (s) => s.throughput)}
             />
             <LineChart
                 title="Hot product: slowest 1% of orders"
                 unit="ms"
+                suffix=" ms"
                 categories={levels}
                 categoryLabel="Buyers"
+                counted={buyers}
                 series={pick('one_sku', (s) => s.latency.p99)}
             />
             <LineChart
                 title="Different products: orders per second"
                 unit="orders/s"
+                suffix="/s"
                 categories={levels}
                 categoryLabel="Buyers"
+                counted={buyers}
                 series={pick('own_sku', (s) => s.throughput)}
             />
         </div>
