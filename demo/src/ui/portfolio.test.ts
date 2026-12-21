@@ -118,7 +118,7 @@ describe('whose demo this is', () => {
         expect(heading).not.toBe('');
         expect(/<title>([^<]*)<\/title>/.exec(indexHtml)?.[1]).toBe(heading);
         const description = /<meta\s+name="description"\s+content="([^"]*)"/.exec(indexHtml)?.[1];
-        expect(description).toMatch(/^Two shoppers buy the last item/);
+        expect(description).toMatch(/^When two shoppers buy the last item/);
         expect(description).not.toMatch(/ledger|append-only|postgres/i);
     });
 

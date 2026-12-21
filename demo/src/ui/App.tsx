@@ -99,12 +99,16 @@ export const App = () => {
             <Strip />
             <main id="main-content" tabIndex={-1} className="dk-page">
                 <p className="dk-eyebrow dk-eyebrow-as-written">inventory-reservations</p>
-                <h1>Two shoppers want the last item. Exactly one gets it.</h1>
+                <h1>
+                    Two shoppers want the last item. <br />
+                    Exactly one gets it.
+                </h1>
                 <p className="dk-lead">
                     When two shoppers buy the last item at the same moment, a store can sell it
-                    twice. Here, one of them gets it and the other is told it is gone. Try it, then
-                    try to break it. A real database runs in this page, and there is nothing to
-                    install.
+                    twice. The demo starts on "No protection", so you can watch that happen. Press
+                    "Row lock" or "Serializable", and exactly one shopper gets the item while the
+                    other is told it is gone. Try it, then try to break it. A real database runs in
+                    this page, and there is nothing to install.
                 </p>
                 <p>
                     <a className="dk-button" href={ABOUT_URL}>
@@ -122,7 +126,7 @@ export const App = () => {
                         {boot.state === 'starting' ? (
                             <p className="dk-note">
                                 Starting the demo's database in your browser. The first visit
-                                downloads about 5 MB. While it starts,{' '}
+                                downloads about 5&nbsp;MB. While it starts,{' '}
                                 <a href={ABOUT_URL}>read how it works</a>.
                             </p>
                         ) : null}
@@ -134,7 +138,7 @@ export const App = () => {
                     </section>
                 )}
 
-                <p>
+                <p className="dk-muted">
                     For engineers: the <a href={DECISIONS_URL}>decision records</a> and the{' '}
                     <a href={BENCHMARK_URL}>benchmark results</a>.
                 </p>
