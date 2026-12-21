@@ -34,9 +34,15 @@ export const faultOf = ({ thrown }: Pick<LoggedPress, 'thrown'>) => thrown && sa
 const HOUSEKEEPING =
     /^(set role \w+|reset role|begin( isolation level [a-z ]+)?|commit|rollback|select set_config\([^()]*\)|select clock_timestamp\(\) as now)$/;
 
-/** The statements a press was made for, with any that failed, whatever it was. */
+/**
+ * The statements a press was made for, with any that failed or that a visitor typed, whatever it
+ * was.
+ */
 export const mainOf = (statements: readonly LoggedStatement[]) =>
-    statements.filter(({ text, error }) => error !== undefined || !HOUSEKEEPING.test(text.trim()));
+    statements.filter(
+        ({ text, error, typed }) =>
+            typed === true || error !== undefined || !HOUSEKEEPING.test(text.trim())
+    );
 
 const counted = (count: number) => `${String(count)} ${count === 1 ? 'row' : 'rows'}`;
 
@@ -46,8 +52,8 @@ const MARKS_OUT = /^(begin|commit|rollback)\b/;
 /** What came back for a statement that was answered, or nothing where there is only its time. */
 export const answerOf = ({ text, count, row, affected = 0 }: LoggedStatement) => {
     if (count === undefined || MARKS_OUT.test(text)) return undefined;
-    if (count === 1) return `1 row came back: ${JSON.stringify(row)}`;
-    if (count > 1) return `${counted(count)} came back`;
+    if (count === 1 && row !== undefined) return `1 row came back: ${JSON.stringify(row)}`;
+    if (count > 0) return `${counted(count)} came back`;
     return affected > 0 ? `${counted(affected)} written` : 'No rows';
 };
 

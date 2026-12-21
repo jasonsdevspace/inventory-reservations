@@ -36,8 +36,12 @@ export interface Sent {
     /** Milliseconds from sending the statement to its answer, measured once the session is free. */
     readonly ms: number;
     readonly rows?: readonly unknown[];
+    /** How many rows came back, for a sender that hands over no row, as a visitor's query does. */
+    readonly count?: number;
     readonly affected?: number | undefined;
     readonly error?: unknown;
+    /** Whether a visitor wrote it, so it is what the press was for, whatever it says. */
+    readonly typed?: boolean;
 }
 
 /** Told of every statement a pool sends, the role it switches to included. */
@@ -58,6 +62,19 @@ const acquire = async (db: PGlite): Promise<Release> => {
     );
     await previous;
     return release;
+};
+
+/**
+ * The database as one uncompressed archive, taken on a turn of its own, so it never falls inside an
+ * order's transaction, and every order placed before it is in it.
+ */
+export const archiveOf = async (db: PGlite): Promise<Blob> => {
+    const release = await acquire(db);
+    try {
+        return await db.dumpDataDir('none');
+    } finally {
+        release();
+    }
 };
 
 /** Sends one statement, and tells the watcher what went and what came back, if there is one. */
