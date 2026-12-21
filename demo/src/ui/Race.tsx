@@ -138,18 +138,23 @@ export const Race = () => {
     };
 
     // The result's place sits under "Start over" and keeps its room from step 1, so its height is
-    // known before the words go in. Both are brought into view where they fit on the screen, and
-    // "Start over" alone where they do not, so focus is never left out of sight.
+    // known before the words go in. Both are brought into view where they fit on the screen. Where
+    // they do not, "Start over" goes to the top of the screen, so focus stays in sight with as much
+    // of the result under it as the screen holds.
     useEffect(() => {
         if (!reveal.current) return;
         reveal.current = false;
         const button = startOver.current;
         const place = result.current;
         if (!button || !place) return;
-        button.scrollIntoView({ block: 'nearest' });
         const room = window.visualViewport?.height ?? window.innerHeight;
         const span = place.getBoundingClientRect().bottom - button.getBoundingClientRect().top;
-        if (span <= room) place.scrollIntoView({ block: 'nearest' });
+        if (span <= room) {
+            button.scrollIntoView({ block: 'nearest' });
+            place.scrollIntoView({ block: 'nearest' });
+        } else {
+            button.scrollIntoView({ block: 'start' });
+        }
     }, [index]);
 
     // Step 1 marks "Back" and "Start over" off, so a press that returns there sends focus on to
@@ -167,8 +172,8 @@ export const Race = () => {
                 Two shoppers, one item
             </h2>
             <p className="dk-note">
-                Both shoppers order the last item at once. Press "Next step" to see what the store
-                does. Its own ordering code decides each order.
+                Both shoppers order the last item at the same moment. Press "Next step" to see what
+                the store does. Its own ordering code decides each order.
             </p>
 
             <ChoiceField
@@ -236,7 +241,7 @@ export const Race = () => {
             </div>
 
             <details>
-                <summary id="race-sql-title">Show the database steps</summary>
+                <summary>Show the database steps</summary>
                 <div className="race-held">
                     {ALL_SQL.map((sql) => (
                         <RoomCopy key={sql}>
@@ -248,7 +253,7 @@ export const Race = () => {
                     <pre
                         className="dk-code"
                         role="region"
-                        aria-labelledby="race-sql-title"
+                        aria-label="Database steps"
                         tabIndex={0}
                         translate="no"
                     >
@@ -269,7 +274,7 @@ export const Race = () => {
                 </Button>
             </div>
 
-            <div className="race-held" ref={result}>
+            <div className="race-held race-result" ref={result}>
                 {VERDICTS.map(({ tone, word, says }) => (
                     <RoomCopy key={tone}>
                         <div className={`dk-callout dk-callout-${tone}`}>

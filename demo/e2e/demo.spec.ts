@@ -285,7 +285,7 @@ test('reads the last step, then "Start over", then the result, and reads it agai
 test('keeps the database steps behind their disclosure until it is opened', async ({ page }) => {
     await visit(page);
     const race = page.getByRole('region', { name: 'Two shoppers, one item' });
-    const sql = race.getByRole('region', { name: 'Show the database steps' });
+    const sql = race.getByRole('region', { name: 'Database steps' });
     await expect(race.getByText(/^Step 1 of \d+, shopper A$/)).toBeVisible();
     await expect(sql).toBeHidden();
     await race.getByText('Show the database steps').click();

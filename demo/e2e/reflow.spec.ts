@@ -280,11 +280,15 @@ test.describe('the race', () => {
         expect(next.bottom).toBeLessThanOrEqual(664);
     });
 
-    for (const scale of [1, 2]) {
-        test(`keeps "Next step" in one place as the race steps, at ${String(scale * 100)}% text`, async ({
+    for (const { width, scale } of [
+        { width: 390, scale: 1 },
+        { width: 390, scale: 2 },
+        { width: 320, scale: 2 },
+    ]) {
+        test(`keeps "Next step" in one place as the race steps, at ${String(width)} pixels and ${String(scale * 100)}% text`, async ({
             page,
         }) => {
-            await openAt(page, '.', 390, scale);
+            await openAt(page, '.', width, scale);
             const race = raceOf(page);
             const next = race.getByRole('button', { name: 'Next step' });
             const choice = (name: string) =>
@@ -347,6 +351,8 @@ test.describe('the race', () => {
         page,
     }) => {
         await openAt(page, '.', 320, 2);
+        // A short screen, where "Start over" and the whole result do not fit together.
+        await page.setViewportSize({ width: 320, height: 664 });
         const race = raceOf(page);
         const next = race.getByRole('button', { name: 'Next step' });
         await next.focus();

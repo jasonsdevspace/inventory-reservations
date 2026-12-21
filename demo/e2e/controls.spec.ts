@@ -178,6 +178,25 @@ for (const theme of THEMES) {
     });
 }
 
+test('makes "Next step" the race\'s one accent button', async ({ page }) => {
+    await visitIn(page, 'light');
+    const fills = await page.evaluate<{ accent: string; buttons: Record<string, string> }>(`(() => {
+        const probe = document.createElement('i');
+        probe.style.backgroundColor = 'var(--dk-accent)';
+        document.body.append(probe);
+        const accent = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        const buttons = {};
+        for (const button of document.querySelectorAll('#race button')) {
+            buttons[button.textContent.trim()] = getComputedStyle(button).backgroundColor;
+        }
+        return { accent, buttons };
+    })()`);
+    expect(fills.buttons['Next step']).toBe(fills.accent);
+    expect(fills.buttons['Back']).not.toBe(fills.accent);
+    expect(fills.buttons['Start over']).not.toBe(fills.accent);
+});
+
 test('rings every link and control the keyboard reaches, in the accent color', async ({
     page,
     isMobile,
