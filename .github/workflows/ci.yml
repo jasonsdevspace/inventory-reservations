@@ -115,16 +115,14 @@ jobs:
     # The browser demo runs the service's own store against Postgres in the
     # page. Its tests check the claims the page makes to a visitor, and the
     # build catches the store picking up anything a browser cannot load.
-    # The build is then visited in a real browser, desktop and phone, with
-    # an axe audit of each page, and audited by Lighthouse with budgets.
-    # It is built for the project site's path, so what is checked is the
-    # page a visitor receives rather than a copy served from the root.
+    # It is built here alone, for the project site's path, and kept for the
+    # jobs below and for the deploy, so what is checked is the page a visitor
+    # receives rather than a copy served from the root or built again. Each of
+    # those jobs names the same path, which the preview server serves it under.
     demo:
-        name: Browser tests
+        name: Build the demo
         runs-on: ubuntu-26.04
-        # The limit ends a stuck run. The browser tests take their turns, so a slow runner needs well
-        # over the time a usual run takes.
-        timeout-minutes: 25
+        timeout-minutes: 10
         env:
             DEMO_BASE: /inventory-reservations/
         defaults:
@@ -161,62 +159,209 @@ jobs:
             - name: Type-check and build
               run: npm run build
 
+            # The browser tests, the audit and the Pages artifact below all take the build from
+            # here. Kept a week, so a job that failed can be run again alone, and written afresh
+            # when this job is run again.
+            - name: Keep the build
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: demo-build
+                  path: demo/dist
+                  if-no-files-found: error
+                  overwrite: true
+                  retention-days: 7
+
+    # The build, visited in a real browser with an axe audit of each page, on a desktop and on a
+    # phone side by side. Each half runs one of the Playwright config's projects, and one that fails
+    # never stops the other, so a run shows everything both found. The demo is already built, so a
+    # half installs nothing of the service's.
+    browsers:
+        name: ${{ matrix.label }} browser tests
+        needs: demo
+        runs-on: ubuntu-26.04
+        timeout-minutes: 15
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - project: desktop
+                      label: Desktop
+                    - project: phone
+                      label: Phone
+        env:
+            DEMO_BASE: /inventory-reservations/
+        defaults:
+            run:
+                working-directory: demo
+        steps:
+            - name: Checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Set up Node
+              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              with:
+                  node-version-file: .nvmrc
+                  cache: 'npm'
+                  cache-dependency-path: |
+                      package-lock.json
+                      demo/package-lock.json
+
+            - name: Install dependencies
+              run: npm ci --ignore-scripts
+
+            # An action reads its path from the top of the repository, whatever folder the scripts
+            # run in.
+            - name: Fetch the build
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  name: demo-build
+                  path: demo/dist
+
             # The runner image has the libraries Chromium needs, so only the browser is
             # fetched. Installing the libraries again reads Ubuntu's mirror, which has been
-            # slow enough to run a job out of time before its tests began. Both the headless shell
-            # the browser tests use and the full Chromium Lighthouse runs are started once here, so
-            # a library a later runner image lacks fails this step, not a test.
+            # slow enough to run a job out of time before its tests began. The headless shell the
+            # tests use is started once here, so a library a later runner image lacks fails this
+            # step, not a test.
             - name: Install Chromium
               timeout-minutes: 3
               run: |
                   npx --no-install playwright install chromium
                   node -e "
                       const { chromium } = require('@playwright/test');
-                      const start = (options) => chromium.launch({ timeout: 30_000, ...options }).then((b) => b.close());
-                      start({}).then(() => start({ channel: 'chromium' }));
+                      chromium.launch({ timeout: 30_000 }).then((b) => b.close());
                   "
 
             # The totals, and any test that failed, go to the run's summary from the JSON report.
             # The summary reports the tests and never decides them, so the step ends with their
             # status whether or not it could be written.
             - name: Browser tests
+              env:
+                  PROJECT: ${{ matrix.project }}
+                  TITLE: ${{ matrix.label }} browser tests
               run: |
                   rm -f playwright-results.json
                   status=0
-                  npm run e2e || status=$?
+                  npm run e2e -- --project="$PROJECT" || status=$?
                   if [ -f playwright-results.json ]; then
-                      node ../scripts/summary.mjs playwright playwright-results.json "Browser tests" "$status" ||
+                      node ../scripts/summary.mjs playwright playwright-results.json "$TITLE" "$status" ||
                           echo "The summary of the browser tests could not be written."
                   fi
                   exit "$status"
 
-            # Accessibility has to score a hundred, and the page has to stay
-            # inside its budgets. Runs against the build the browser tests used.
-            - name: Lighthouse audit
-              run: npm run lighthouse
-
-            - name: Keep the reports when something fails
+            - name: Keep the report when something fails
               if: failure()
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
-                  name: reports
-                  path: |
-                      demo/playwright-report
-                      demo/lighthouse-report
+                  name: reports-${{ matrix.project }}
+                  path: demo/playwright-report
                   retention-days: 7
 
-            # The build the browser tests and the audit ran against is the one
-            # the deploy workflow publishes, so what was checked is what ships.
-            # It is kept as the Pages artifact here rather than in the deploy
-            # job, since the Pages deploy can look for an artifact its own job
-            # has only just finished before it is listed. Kept a week, so the
-            # deploy job can be run again alone after a failure.
-            - name: Keep the build for the deploy
-              if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    # The same build, audited by Lighthouse with budgets, beside the browser tests.
+    lighthouse:
+        name: Lighthouse audit
+        needs: demo
+        runs-on: ubuntu-26.04
+        timeout-minutes: 10
+        env:
+            DEMO_BASE: /inventory-reservations/
+        defaults:
+            run:
+                working-directory: demo
+        steps:
+            - name: Checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Set up Node
+              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              with:
+                  node-version-file: .nvmrc
+                  cache: 'npm'
+                  cache-dependency-path: |
+                      package-lock.json
+                      demo/package-lock.json
+
+            - name: Install dependencies
+              run: npm ci --ignore-scripts
+
+            - name: Fetch the build
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  name: demo-build
+                  path: demo/dist
+
+            # Only the browser, as in the browser tests. Lighthouse runs the full Chromium, so that
+            # is the one started once here.
+            - name: Install Chromium
+              timeout-minutes: 3
+              run: |
+                  npx --no-install playwright install chromium
+                  node -e "
+                      const { chromium } = require('@playwright/test');
+                      chromium.launch({ channel: 'chromium', timeout: 30_000 }).then((b) => b.close());
+                  "
+
+            # Accessibility has to score a hundred, and the page has to stay
+            # inside its budgets.
+            - name: Lighthouse audit
+              run: npm run lighthouse
+
+            - name: Keep the report when something fails
+              if: failure()
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: reports-lighthouse
+                  path: demo/lighthouse-report
+                  retention-days: 7
+
+    # The build the browser tests and the audit ran against, kept as the Pages artifact the deploy
+    # workflow publishes, so what was tested is what ships. It is kept only once all of them have
+    # passed, so a run started again after a failed test holds one artifact, since the Pages deploy
+    # refuses a run that holds two. It is kept here rather than in the deploy job, since the Pages
+    # deploy can look for an artifact its own job has only just finished before it is listed. Kept a
+    # week, so the deploy job can be run again alone after a failure. The required check below
+    # leaves this job out, since a pull request skips it, and a failure here still stops the deploy,
+    # which needs this whole workflow to succeed.
+    pages:
+        name: Keep the build for the deploy
+        needs: [demo, browsers, lighthouse]
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        runs-on: ubuntu-26.04
+        timeout-minutes: 5
+        steps:
+            - name: Fetch the build
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  name: demo-build
+                  path: demo/dist
+
+            - name: Keep the build as the Pages artifact
               uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
               with:
                   path: demo/dist
                   retention-days: 7
+
+    # The required check for the demo's build, browser tests and audit. GitHub skips a job whose
+    # needs failed and counts a skipped required check as passed, so this one always runs, in a
+    # canceled run too, and passes only when every job it needs succeeded. A need that was skipped
+    # or canceled is not a success.
+    browser-tests:
+        name: Browser tests
+        needs: [demo, browsers, lighthouse]
+        if: always()
+        permissions: {}
+        runs-on: ubuntu-26.04
+        timeout-minutes: 5
+        steps:
+            - name: Check that every job succeeded
+              env:
+                  NEEDS: ${{ toJSON(needs) }}
+              run: |
+                  jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+                  jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$NEEDS"
 
     # The image the service ships as, built on every run from base images
     # pinned by digest. The image and the lockfiles are scanned after the
@@ -323,7 +468,7 @@ jobs:
     # the deploy workflow's publish job tags is what was scanned. On a pull request it reads the
     # file the job above wrote.
     scan:
-        name: Scan the dependencies and the image
+        name: Run the dependency and image scans
         needs: image
         runs-on: ubuntu-26.04
         timeout-minutes: 20
@@ -464,3 +609,22 @@ jobs:
                   name: sbom
                   path: sbom.cdx.json
                   retention-days: 30
+
+    # The required check for the image and its scans. A failed image build skips the scans, and
+    # GitHub counts a skipped required check as passed, so this one always runs and passes only when
+    # both jobs succeeded. The scans are a job of their own without that condition, so a canceled
+    # run stops them and a newer push does not wait for them.
+    image-scan:
+        name: Scan the dependencies and the image
+        needs: [image, scan]
+        if: always()
+        permissions: {}
+        runs-on: ubuntu-26.04
+        timeout-minutes: 5
+        steps:
+            - name: Check that every job succeeded
+              env:
+                  NEEDS: ${{ toJSON(needs) }}
+              run: |
+                  jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+                  jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$NEEDS"
