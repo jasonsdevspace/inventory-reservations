@@ -174,6 +174,8 @@ describe('a query in the copy', () => {
         ['create temp table mine as select n from generate_series(1, 3) as n', { found: 0 }],
         ["set work_mem = '2MB'", { found: 0 }],
         ['begin', { found: 0, leftOpen: true }],
+        ['', { found: 0 }],
+        ['-- only a comment', { found: 0 }],
     ])('says what "%s" did', async (text, says) => {
         const { kind, ms, rows, ...rest } = await answered(copy, text);
         expect(rest).toEqual({ cut: false, leftOpen: false, ...says });
@@ -214,6 +216,28 @@ describe('a query in the copy', () => {
                 )
             )
         ).toEqual([['postgres', 'reservations_app', 'acme']]);
+    });
+
+    it.each([
+        ['cannot be read back', ["set client_encoding = 'SJIS'"], 'select 1'],
+        [
+            'never came, as the database broke',
+            [
+                'create function pg_temp.f(int) returns int language plpgsql as $$ begin return pg_temp.f($1 + 1); end $$',
+            ],
+            'select pg_temp.f(1)',
+        ],
+    ])('says the copy failed when an answer %s, and answers the next', async (_, first, broken) => {
+        for (const text of first) await run(copy, text);
+        expect(await run(copy, broken)).toMatchObject({ kind: 'ended', by: 'failed' });
+        expect(copy.state()).toBe('none');
+        expect(texts(await answered(copy, 'select 1'))).toEqual([['1']]);
+    });
+
+    it('undoes a transaction left open by one query and failed by the next', async () => {
+        await run(copy, 'begin');
+        await refused(copy, 'select 1/0');
+        expect(texts(await answered(copy, 'select 1'))).toEqual([['1']]);
     });
 
     it('leaves the live store its rules when a statement turns them off', async () => {

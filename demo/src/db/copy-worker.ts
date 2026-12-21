@@ -9,8 +9,8 @@ import { OWNER_ROLE } from './pglite-pool.js';
  * worker at any moment, which is the only thing that stops a running statement here, since
  * Postgres's own time limits never fire in a browser.
  *
- * The page is handed plain text and numbers and nothing else, each cut here, so an answer of any
- * size costs the page no more than its limits.
+ * The page is handed plain text and numbers and nothing else. Long values and errors are cut here,
+ * and so is an answer with too many rows or too much in it. A column's name comes whole.
  */
 
 /** What the page asks of the copy, one at a time. */
@@ -145,6 +145,23 @@ const refusalFrom = (error: unknown) => {
     return { code: said.code, message: cutTo(said.message, LONGEST_PART), ...parts };
 };
 
+/** How Postgres ends a statement it ran: to its end, at the row limit, or with nothing to run. */
+const ENDS = ['commandComplete', 'portalSuspended', 'emptyQuery'];
+
+/**
+ * Whether Postgres took the statement, ran it and was ready for another. A database that broke, or
+ * whose messages can no longer be read, can go quiet without an error, which must never pass for an
+ * answer with no rows.
+ */
+const finished = (messages: readonly Message[]) => {
+    const names = new Set(messages.map(({ name }) => name));
+    return (
+        names.has('parseComplete') &&
+        names.has('readyForQuery') &&
+        ENDS.some((name) => names.has(name))
+    );
+};
+
 /**
  * Runs one typed statement alone, through the extended protocol, which takes no more than one,
  * gives each value as the text Postgres writes and stops at the rows asked for. The sync at the end
@@ -174,6 +191,7 @@ const run = async (db: PGlite, text: string): Promise<Answered | Refused> => {
     const ms = performance.now() - started;
     const leftOpen = db.isInTransaction();
     if (leftOpen) await db.exec('rollback');
+    if (!thrown && !finished(messages)) throw new Error('the database stopped answering');
     if (!thrown) return { kind: 'answered', ms, ...answerFrom(messages), leftOpen };
     const refusal = refusalFrom(thrown.error);
     if (!refusal) throw thrown.error;
