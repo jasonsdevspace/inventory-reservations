@@ -223,9 +223,9 @@ test("a chart's label names the buyers each number belongs to", async ({ page })
 });
 
 /*
- * A link to the live store lands on it, and the first step reads "Press 'Place an order' twice".
- * On a phone the button and the answer to the second press are on that first screen, so the step
- * is done without scrolling to find either.
+ * A link to the live store lands on it once the store has loaded, with no scrolling by hand, and the
+ * first step reads "Press 'Place an order' twice". On a phone the button and the answer to the
+ * second press are on that first screen, so the step is done without scrolling to find either.
  */
 test('keeps the first step and its refusal on the first screen of a phone, at 390 by 844', async ({
     page,
@@ -233,7 +233,6 @@ test('keeps the first step and its refusal on the first screen of a phone, at 39
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('./#live');
     await started(page);
-    await page.evaluate("document.getElementById('live').scrollIntoView()");
     const place = page.getByRole('button', { name: 'Place an order' });
     await expect(place).toBeInViewport({ ratio: 1 });
     await place.click();
@@ -246,4 +245,52 @@ test('keeps the first step and its refusal on the first screen of a phone, at 39
         .getByText('Order 2 was refused. None are left to sell.');
     await expect(refusal).toBeInViewport({ ratio: 1 });
     await expect(place).toBeInViewport({ ratio: 1 });
+});
+
+/*
+ * A link to the live store opens on its loading card while Postgres starts, so the visitor waits
+ * where the store will be rather than at the top. The database's files are held back until the
+ * card has been seen.
+ */
+test('opens a link to the live store on its loading card while the database starts', async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    let release = () => undefined as void;
+    const held = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    await page.route(/\.wasm$/, async (route) => {
+        await held;
+        await route.continue();
+    });
+    await page.goto('./#live');
+    await expect(page.getByText("Starting the demo's database in your browser.")).toBeInViewport();
+    release();
+    await started(page);
+    await expect(page.getByRole('button', { name: 'Place an order' })).toBeInViewport({
+        ratio: 1,
+    });
+});
+
+/*
+ * Once a link has landed on the live store, a panel above it that grows while the page settles
+ * leaves the store in view. The page's own scroll to the store is not a visitor taking over.
+ * Scroll anchoring is turned off, as WebKit has none, so the page's own hold is what is tested.
+ */
+test('holds the live store in view as a panel above it grows after a link lands on it', async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('./#live');
+    await started(page);
+    await page.evaluate("document.documentElement.style.overflowAnchor = 'none'");
+    const heading = page.getByRole('heading', { name: 'Try it yourself' });
+    await expect(heading).toBeInViewport();
+    await page.evaluate(`(() => {
+        const grown = document.createElement('div');
+        grown.style.height = '1200px';
+        document.querySelector('#live').before(grown);
+    })()`);
+    await expect(heading).toBeInViewport();
 });
