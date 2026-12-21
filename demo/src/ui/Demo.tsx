@@ -52,10 +52,10 @@ const ITEM_NAMES: Readonly<Record<string, string>> = {
     'DEMO-COMMITTED': 'A partly ordered item',
 };
 
-const itemName = (sku: string) => ITEM_NAMES[sku] ?? sku;
+export const itemName = (sku: string) => ITEM_NAMES[sku] ?? sku;
 
 /** A store's name, such as Acme Supply Co. */
-const storeName = (merchantId: string) =>
+export const storeName = (merchantId: string) =>
     DEMO_MERCHANTS.find((merchant) => merchant.id === merchantId)?.name ?? merchantId;
 
 /** A store's items, with the first step's item first, which is the one a store opens on. */

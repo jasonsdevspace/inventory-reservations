@@ -277,3 +277,11 @@
 .chart .hit {
     fill: transparent;
 }
+
+/*
+ * One card to a row at every width under "Try to break it", so an answer's record of what the
+ * database did takes the panel's width and an open one leaves no hole beside it.
+ */
+#rules .dk-sections {
+    --dk-sections-least: 100%;
+}

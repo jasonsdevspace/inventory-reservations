@@ -47,12 +47,13 @@ the right place.
   an item that still has some left, then open "More to try", press "Hold it in a cart" and wait a
   minute.
 - **[The number somebody edited](https://jasonsdevspace.com/inventory-reservations/#rules).** Under
-  "Try to break it", press "Try it" on "Edit a ledger entry as the service", then on "Edit it as the
-  database owner".
+  "Try to break it", press "Change a past entry" under "Rewrite the history as the store", then
+  "Change a past entry as the owner" under "Rewrite the history as the database's owner".
 - **[One store seeing another's stock](https://jasonsdevspace.com/inventory-reservations/#rules).**
-  Under "Try to break it", press "Try it" on "Read stock without saying whose".
+  Under "Try to break it", press "Read stock without naming a store" under "Peek at every store's
+  stock".
 - **[The mistake nobody noticed](https://jasonsdevspace.com/inventory-reservations/#rules).** Press
-  "Write a bad entry", then "Run reconciliation", then "Fix it with a compensating entry".
+  "Write a bad entry", then "Run the daily check", then "Fix it with a correcting entry".
 
 The rest of this page is for engineers.
 
