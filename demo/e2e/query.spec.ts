@@ -168,10 +168,15 @@ test('stops a query at its time, with the page still answering, and runs the nex
     await recordMessages(page);
     await visit(page);
     await run(page, 'Your query ran.', "create temp table mine as select 'here' as kept");
+    // The first run makes the copy, which on a slow machine takes long enough to be said, so only
+    // what is said after it is held.
+    await expect.poll(async () => (await messages(page)).at(-1)).toBe('Your query ran.');
+    const before = (await messages(page)).length;
+    const since = async () => (await messages(page)).slice(before);
     await field(page).fill(ENDLESS);
     await field(page).press('Control+Enter');
     await expect(panel(page).getByText(RUNNING)).toBeVisible();
-    await expect.poll(() => messages(page)).toContain(RUNNING);
+    await expect.poll(since).toEqual([RUNNING]);
     // The store above takes an order while the statement runs.
     await placeOrder(page, /^Success: Order 1 went through/);
     await expect(button(page, 'Stop')).toBeVisible();
@@ -185,9 +190,8 @@ test('stops a query at its time, with the page still answering, and runs the nex
     await expect(field(page)).toBeFocused();
     await expect(button(page, 'Reset the copy')).toHaveAttribute('aria-disabled', 'true');
     await expect
-        .poll(() => messages(page))
+        .poll(since)
         .toEqual([
-            'Your query ran.',
             RUNNING,
             'Success: Order 1 went through, with 1 set aside for it.',
             `Your query was stopped after 5 seconds. ${GONE}`,
