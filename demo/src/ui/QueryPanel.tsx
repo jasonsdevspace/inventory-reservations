@@ -20,14 +20,14 @@ import {
 
 import { APP_ROLE } from '../db/boot.js';
 import { createCopy, type Ran } from '../db/copy.js';
-import { LONGEST_LOGGED } from '../db/copy-limits.js';
 import type { Answered, Refused, Text } from '../db/copy-worker.js';
-import type { Sent } from '../db/pglite-pool.js';
 import {
     FIRST_ROWS,
     headline,
+    logged,
     notes,
     type Outcome,
+    replyIn,
     rest,
     spokenOf,
     whichRows,
@@ -60,32 +60,6 @@ const noticeableMs = () => {
     const wait = getComputedStyle(document.documentElement).getPropertyValue('--dk-wait').trim();
     return (Number.parseFloat(wait) || 0) * (wait.endsWith('ms') ? 1 : 1000);
 };
-
-/**
- * A run as the query log keeps it: the statement cut to a length, the role the page chose, and what
- * came back as a count or as the error's named fields, never a row.
- */
-const logged = (text: string, ran: Ran): Sent => ({
-    text: text.length > LONGEST_LOGGED ? `${text.slice(0, LONGEST_LOGGED)}\n-- (cut)` : text,
-    role: APP_ROLE,
-    typed: true,
-    ms: ran.ms,
-    ...(ran.kind === 'ended' && { error: new Error(headline(ran)) }),
-    ...(ran.kind === 'refused' && { error: replyIn(ran) }),
-    ...(ran.kind === 'answered' && {
-        ...((ran.columns ?? ran.changed) !== undefined && { count: ran.found }),
-        affected: ran.changed,
-    }),
-});
-
-/** Postgres's reply by its named fields, as the page prints one. */
-const replyIn = ({ code, message, detail, hint, where }: Refused) => ({
-    code,
-    message: message.text,
-    ...(detail && { detail: detail.text }),
-    ...(hint && { hint: hint.text }),
-    ...(where && { where: where.text }),
-});
 
 /**
  * What "Write your own query" opens to. A visitor's statement runs in a copy of the store, in a
@@ -156,7 +130,7 @@ export const QueryPanel = ({ demo, merchantId, changes }: QueryPanelProps) => {
             },
             async (watch) => {
                 const ran = await copy.run(query);
-                watch(logged(query, ran));
+                watch(logged(query, APP_ROLE, ran));
                 return ran;
             }
         );

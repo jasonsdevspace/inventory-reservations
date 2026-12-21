@@ -2,6 +2,7 @@ import { type PGlite, PGlite as Postgres, protocol } from '@electric-sql/pglite'
 
 import { LONGEST_ANSWER, LONGEST_PART, LONGEST_VALUE, MOST_ROWS } from './copy-limits.js';
 import type { DatabaseFiles } from './files.js';
+import { OWNER_ROLE } from './pglite-pool.js';
 
 /*
  * A copy of the store in a worker of its own, where a visitor's queries run. The page can end the
@@ -188,10 +189,12 @@ const answer = async (asked: Ask): Promise<Reply> => {
     }
     if (!copy) throw new Error('the copy is not open');
     if (asked.ask === 'run') return run(copy, asked.text);
-    // One at a time, since a rollback inside a longer string would take the rest with it.
+    // One at a time, since a rollback inside a longer string would take the rest with it. The session's
+    // user is named, since once a statement has changed it, asking PGlite for the default gives the
+    // changed one back.
     for (const statement of [
         'rollback',
-        'set session authorization default',
+        `set session authorization ${OWNER_ROLE}`,
         `set role ${asked.role}`,
         `set app.merchant_id = '${asked.merchantId}'`,
     ]) {

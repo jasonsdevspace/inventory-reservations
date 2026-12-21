@@ -1,6 +1,8 @@
 import type { Ending, Ran } from '../db/copy.js';
-import { MOST_ROWS } from '../db/copy-limits.js';
-import { sentence } from './tries.js';
+import { LONGEST_LOGGED, MOST_ROWS } from '../db/copy-limits.js';
+import type { Refused } from '../db/copy-worker.js';
+import type { Sent } from '../db/pglite-pool.js';
+import { type Reply, sentence } from './tries.js';
 
 /*
  * What "Write your own query" says for each way a run can end, kept apart from the panel so every
@@ -102,3 +104,29 @@ export const spokenOf = (outcome: Outcome) =>
     ]
         .filter(Boolean)
         .join(' ');
+
+/** Postgres's reply by its named fields, as the page prints one. */
+export const replyIn = ({ code, message, detail, hint, where }: Refused): Reply => ({
+    code,
+    message: message.text,
+    ...(detail && { detail: detail.text }),
+    ...(hint && { hint: hint.text }),
+    ...(where && { where: where.text }),
+});
+
+/**
+ * A run as the query log keeps it: the statement cut to a length, the role the page chose, and what
+ * came back as a count or as the error's named fields, never a row.
+ */
+export const logged = (text: string, role: string, ran: Ran): Sent => ({
+    text: text.length > LONGEST_LOGGED ? `${text.slice(0, LONGEST_LOGGED)}\n-- (cut)` : text,
+    role,
+    typed: true,
+    ms: ran.ms,
+    ...(ran.kind === 'ended' && { error: new Error(headline(ran)) }),
+    ...(ran.kind === 'refused' && { error: replyIn(ran) }),
+    ...(ran.kind === 'answered' && {
+        ...((ran.columns ?? ran.changed) !== undefined && { count: ran.found }),
+        affected: ran.changed,
+    }),
+});
