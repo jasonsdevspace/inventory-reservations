@@ -207,6 +207,26 @@ test('moves focus to "Start over" when the race ends, stepped by keyboard', asyn
     await expect(race.getByRole('button', { name: 'Start over' })).toBeFocused();
 });
 
+// "Start over", and "Back" from the second step, take the race to step 1, which turns both off, so
+// focus goes on to "Next step" rather than staying on a control that is off.
+for (const { pressed, steps } of [
+    { pressed: 'Start over', steps: 2 },
+    { pressed: 'Back', steps: 1 },
+]) {
+    test(`moves focus to "Next step" when "${pressed}" returns the race to step 1`, async ({
+        page,
+    }) => {
+        await visit(page);
+        const race = page.getByRole('region', { name: 'Two buyers, one unit' });
+        const next = race.getByRole('button', { name: 'Next step' });
+        for (let step = 0; step < steps; step += 1) await next.click();
+        await race.getByRole('button', { name: pressed }).focus();
+        await page.keyboard.press('Enter');
+        await expect(race.getByText(/^Step 1 of \d+, buyer A$/)).toBeVisible();
+        await expect(next).toBeFocused();
+    });
+}
+
 test('places an order for Acme, switches to Globex, and still has no audit findings', async ({
     page,
 }) => {

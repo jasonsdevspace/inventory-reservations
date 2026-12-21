@@ -50,6 +50,7 @@ export const Race = () => {
     const last = race.steps.length - 1;
     const finished = index === last;
     const startOver = useRef<HTMLButtonElement>(null);
+    const nextStep = useRef<HTMLButtonElement>(null);
     const focusAfterDraw = useFocusAfterDraw();
 
     const choose = (next: Strategy) => {
@@ -63,6 +64,13 @@ export const Race = () => {
         const next = index + 1;
         setIndex(next);
         if (next === last) focusAfterDraw(() => startOver.current);
+    };
+
+    // Step 1 marks "Back" and "Start over" off, so a press that returns there sends focus on to
+    // "Next step" rather than leaving it on a control that is off.
+    const goTo = (target: number) => {
+        setIndex(target);
+        if (target === 0) focusAfterDraw(() => nextStep.current);
     };
 
     if (!step) return null;
@@ -143,13 +151,13 @@ export const Race = () => {
                 ))}
 
             <div className="dk-actions">
-                <Button off={index === 0} onClick={() => setIndex(index - 1)}>
+                <Button off={index === 0} onClick={() => goTo(index - 1)}>
                     Back
                 </Button>
-                <Button off={finished} onClick={advance}>
+                <Button ref={nextStep} off={finished} onClick={advance}>
                     Next step
                 </Button>
-                <Button ref={startOver} off={index === 0} onClick={() => setIndex(0)}>
+                <Button ref={startOver} off={index === 0} onClick={() => goTo(0)}>
                     Start over
                 </Button>
             </div>
