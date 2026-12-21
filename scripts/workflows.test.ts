@@ -63,6 +63,32 @@ const jobsOf = (text: string) => {
         }));
 };
 
+/** A job's own name, as its check is reported. */
+const nameOf = (body: string) => /^ {8}name: *(.+?) *$/m.exec(body)?.[1];
+
+/** The condition a job runs under, when it has one of its own. */
+const conditionOf = (body: string) => /^ {8}if: *(.+?) *$/m.exec(body)?.[1];
+
+/** The jobs a job needs, written as one name, a list on a line or a list below. */
+const needsOf = (body: string): string[] => {
+    const own = /^ {8}needs:(.*)\n((?: {12}- .*\n)*)/m.exec(body);
+    return `${own?.[1] ?? ''} ${own?.[2] ?? ''}`.match(/[A-Za-z_][\w-]*/g) ?? [];
+};
+
+/**
+ * Whether a job builds the demo: a build command in a step that runs in demo/, by its own folder or
+ * the job's, or that names the folder. The service's own build runs at the top and is not one.
+ */
+const buildsDemo = ({ body }: { body: string }) =>
+    stepsOf(body).some(({ text }) => {
+        if (/\bvite build\b/.test(text)) return true;
+        const folder =
+            /^\s+working-directory: *(\S+)/m.exec(text)?.[1] ??
+            /^ {16}working-directory: *(\S+)/m.exec(body)?.[1];
+        const command = /\bnpm\b.*\brun\b.*\bbuild\b.*/.exec(text)?.[0];
+        return command !== undefined && (folder === 'demo' || /\bdemo\b/.test(text));
+    });
+
 /**
  * The actions from outside GitHub, other than those `allowed`, that run in a job of a workflow which
  * can write: one that grants itself any write or write-all, or one with no permissions of its own
@@ -130,7 +156,7 @@ describe('the workflows', () => {
             jobsOf(text)
                 .map(({ id, body }) => ({
                     id,
-                    name: /^ {8}name: *(.+?) *$/m.exec(body)?.[1] ?? '',
+                    name: nameOf(body) ?? '',
                 }))
                 .filter(({ id, name }) => name === '' || name === id || !/\s/.test(name))
                 .map(({ id }) => `${path} ${id}`)
@@ -524,7 +550,19 @@ const headBlockOf = (step: string): string => {
 
 describe("the demo's deploy and the image's publish", () => {
     const ci = workflows.get('.github/workflows/ci.yml') ?? '';
-    const jobs = jobsOf(ci);
+    const jobs = jobsOf(ci).map((job) => ({ ...job, name: nameOf(job.body) }));
+    /** Whether a step keeps the demo's build for the jobs that read it, or fetches it. */
+    const keepsBuild = (step: string) =>
+        /uses: actions\/upload-artifact@/.test(step) && /^\s+name: demo-build\s*$/m.test(step);
+    const fetchesBuild = (step: string) =>
+        /uses: actions\/download-artifact@/.test(step) && /^\s+name: demo-build\s*$/m.test(step);
+    /** Names in one order, so two lists can be compared whatever order each is written in. */
+    const sorted = (names: readonly (string | undefined)[]) =>
+        names.map((name) => name ?? '').sort((a, b) => a.localeCompare(b));
+    /** The job that builds the demo, every job that reads its build, and the one that answers. */
+    const builder = jobs.find(({ body }) => stepsOf(body).some(({ text }) => keepsBuild(text)));
+    const readers = jobs.filter(({ body }) => stepsOf(body).some(({ text }) => fetchesBuild(text)));
+    const last = jobs.find(({ name }) => name === 'Browser tests');
     const deployJobs = jobsOf(workflows.get('.github/workflows/deploy.yml') ?? '');
     /** A job of the deploy workflow, by its id. */
     const deployJob = (id: string) => deployJobs.find((job) => job.id === id)?.body ?? '';
@@ -540,28 +578,135 @@ describe("the demo's deploy and the image's publish", () => {
         ['publish', /^ {8}needs: \[checks, attest\]\s*$/m],
     ];
 
-    it('keeps the checked build as the Pages artifact in the browser tests job, and deploys only that', () => {
-        const demo = jobs.find(({ id }) => id === 'demo')?.body ?? '';
+    it('keeps the checked build as the Pages artifact, last in the one job that builds the demo, and deploys only that', () => {
+        const builders = [...workflows].flatMap(([path, text]) =>
+            jobsOf(text)
+                .filter(buildsDemo)
+                .map(({ id }) => `${path} ${id}`)
+        );
+        expect(builders).toEqual([`.github/workflows/ci.yml ${builder?.id ?? ''}`]);
         const deploy = deployJobs.find(({ id }) => id === 'deploy')?.body ?? '';
+        const steps = stepsOf(builder?.body ?? '').map(({ text }) => text);
+        const pages = /uses: actions\/upload-pages-artifact@[0-9a-f]{40}\b/;
         // The Pages deploy can look for an artifact its own job has only just finished before it
-        // is listed, so the artifact is made in the job that checked the build, and the deploy
-        // job run again alone finds the one it kept.
-        const keep = stepsOf(demo).find(({ text }) =>
-            /uses: actions\/upload-pages-artifact@[0-9a-f]{40}\b/.test(text)
-        )?.text;
+        // is listed, so the artifact is made in the job that built the demo, and the deploy job
+        // run again alone finds the one it kept. It is made last, and nowhere else, since a build
+        // job that failed after it would leave one behind, and the deploy refuses a run with two.
+        expect(stepsOf(ci).filter(({ text }) => pages.test(text)).length).toBe(1);
+        const keep = steps.at(-1);
+        expect(keep).toMatch(pages);
         expect(keep).toMatch(/^\s+path: demo\/dist\s*$/m);
         expect(keep).toMatch(
             /^\s+if: github\.ref == 'refs\/heads\/main' && github\.event_name != 'pull_request'\s*$/m
         );
         expect(keep).toMatch(/^\s+retention-days: 7\s*$/m);
-        // The checks the deploy needs are CI's, the demo job among them.
+        // What the browser tests and the audit read is the same folder, kept as long.
+        const build = steps.find(keepsBuild);
+        expect(build).toMatch(/^\s+path: demo\/dist\s*$/m);
+        expect(build).toMatch(/^\s+if-no-files-found: error\s*$/m);
+        expect(build).toMatch(/^\s+retention-days: 7\s*$/m);
+        for (const { id, body } of readers)
+            expect(stepsOf(body).find(({ text }) => fetchesBuild(text))?.text, id).toMatch(
+                /^\s+path: demo\/dist\s*$/m
+            );
+        // The checks the deploy needs are CI's, the demo's jobs among them.
         expect(deploy).toMatch(/^ {8}needs: \[checks, head\]\s*$/m);
         expect(deployJobs.find(({ id }) => id === 'checks')?.body ?? '').toMatch(
             /^ {8}uses: \.\/\.github\/workflows\/ci\.yml\s*$/m
         );
         expect(deploy).toMatch(/uses: actions\/deploy-pages@[0-9a-f]{40}\b/);
-        expect(deploy).not.toMatch(/uses: actions\/(?:download-artifact|upload-pages-artifact)@/);
+        expect(deploy).not.toMatch(
+            /uses: actions\/(?:download-artifact|upload-artifact|upload-pages-artifact)@/
+        );
         expect(ci).not.toMatch(/\bdemo-dist\b/);
+    });
+
+    it("runs every project of the demo's Playwright config, each in a half of its own", () => {
+        const config = readFileSync(
+            new URL('../demo/playwright.config.ts', import.meta.url),
+            'utf8'
+        );
+        const projects = [
+            ...(/^ {4}projects: \[\n([\s\S]*?)^ {4}\]/m.exec(config)?.[1] ?? '').matchAll(
+                /\bname: '([^']+)'/g
+            ),
+        ].map((match) => match[1]);
+        const halves = readers.find(({ body }) => /^ {8}strategy:/m.test(body))?.body ?? '';
+        const matrix = [...halves.matchAll(/^ +(?:- )?project: (\S+)$/gm)].map((match) => match[1]);
+        expect(projects.length).toBeGreaterThan(0);
+        expect(sorted(matrix)).toEqual(sorted(projects));
+        // Each half runs its own project, handed to the script through env.
+        const run = stepsOf(halves).find(({ text }) => /\bnpm run e2e\b/.test(text))?.text;
+        expect(run).toMatch(/^\s+PROJECT: \$\{\{ matrix\.project \}\}\s*$/m);
+        expect(run).toMatch(/\bnpm run e2e -- --project="\$PROJECT"/);
+        // One half failing never cancels the other, so a run shows what both found.
+        expect(halves).toMatch(/^ {12}fail-fast: false\s*$/m);
+    });
+
+    it('answers for the build and every job that reads it in one last job, which always runs', () => {
+        expect(builder).toBeDefined();
+        expect(readers.length).toBeGreaterThan(0);
+        expect(last?.name).toBe('Browser tests');
+        expect(conditionOf(last?.body ?? '')).toBe('always()');
+        expect(sorted(needsOf(last?.body ?? ''))).toEqual(
+            sorted([builder, ...readers].map((job) => job?.id))
+        );
+        // It decides from the results alone, with no permission and nothing checked out.
+        expect(last?.body).toMatch(/^ {8}permissions: \{\}\s*$/m);
+        expect(last?.body).not.toMatch(/\buses:/);
+    });
+
+    it("lets no failure through in the demo's jobs", () => {
+        const passing = [builder, ...readers, last]
+            .filter((job) => /\bcontinue-on-error\b/.test(job?.body ?? 'continue-on-error'))
+            .map((job) => job?.id);
+        expect(passing).toEqual([]);
+    });
+
+    it('builds, visits and audits the demo under the one path it is published at', () => {
+        for (const job of [builder, ...readers])
+            expect(
+                [...(job?.body ?? '').matchAll(/^( *)DEMO_BASE: (.+?)\s*$/gm)].map((match) => [
+                    match[1]?.length,
+                    match[2],
+                ]),
+                job?.id
+            ).toEqual([[12, '/inventory-reservations/']]);
+    });
+
+    it('lets no required check pass by being skipped', () => {
+        // The names the ruleset on main requires. A job that calls a shared workflow is reported by
+        // its own name and then the called job's.
+        const required = [
+            'Lint, test and build',
+            'Browser tests',
+            'Scan the dependencies and the image',
+            'PR message / PR title and body',
+        ];
+        const all = [...workflows.values()].flatMap(jobsOf);
+        for (const check of required) {
+            const [caller, called] = check.split(' / ');
+            const named = all.filter(
+                ({ body }) =>
+                    nameOf(body) === caller && /^ {8}uses:/m.test(body) === (called !== undefined)
+            );
+            expect(named.length, check).toBe(1);
+            const body = named[0]?.body ?? '';
+            expect(body, check).not.toMatch(/\bcontinue-on-error\b/);
+            if (needsOf(body).length === 0) {
+                expect(conditionOf(body), check).toBeUndefined();
+                continue;
+            }
+            // GitHub skips a job whose needs failed, and counts a skipped required check as passed.
+            // So it always runs, and its first step refuses any need that did not succeed.
+            expect(conditionOf(body), check).toBe('always()');
+            const first = stepsOf(body)[0]?.text ?? '';
+            expect(first, check).not.toMatch(/^\s*(?:- )?if:/m);
+            expect(first, check).toMatch(/^\s+NEEDS: \$\{\{ toJSON\(needs\) \}\}\s*$/m);
+            expect(runsIn(first)[0]?.split('\n').at(-1)?.trim(), check).toBe(
+                `jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$NEEDS"`
+            );
+        }
     });
 
     it('deploys only the commit at the head of main, checked before the deploy job and again in it', () => {
