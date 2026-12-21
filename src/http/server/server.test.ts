@@ -848,6 +848,13 @@ const expectKept = async (route: Route, text: string) => {
     expect(kept('order_id')).toEqual(route.keeps?.includes('order_id') ? [text] : []);
     expect(kept('hold_id')).toEqual(route.keeps?.includes('hold_id') ? [text] : []);
     expect(own['idempotency_keys']).toMatchObject([{ key: text, endpoint: route.endpoint }]);
+
+    // A repeat looks the key up, which a first request never does.
+    const repeat = await send(route, text, { key: text });
+    expect(repeat.statusCode).toBe(201);
+    expect(repeat.headers['idempotency-replayed']).toBe('true');
+    expect(repeat.json()).toEqual(response.json());
+    expect(await database()).toEqual(after);
 };
 
 /*
@@ -933,6 +940,20 @@ describe('a body of the wrong shape', () => {
     );
 });
 
+describe.each(writing)('the idempotency key of $name', (route) => {
+    it.each([
+        ['empty', ''],
+        ['past its length', 'k'.repeat(256)],
+    ])('is refused when it is %s, and nothing is written', async (_label, key) => {
+        await prepare(route, sku);
+        const before = await database();
+        const response = await send(route, sku, { key });
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual({ error: { kind: 'bad_request' } });
+        expect(await database()).toEqual(before);
+    });
+});
+
 /*
  * Postgres keeps no NUL, and half of a surrogate pair would be stored as another character, so an
  * id with either is refused. An emoji is a whole pair, and is kept.
@@ -966,6 +987,7 @@ describe('an unusual character in an id', () => {
         'in the path of $name',
         (route) => {
             it.each([
+                ['nothing', '', 400],
                 ['a NUL', 'a%00b', 400],
                 ['the first half of a pair', 'a%ED%A0%BDb', 400],
                 ['the second half of a pair', 'a%ED%B3%A6b', 400],

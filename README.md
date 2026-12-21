@@ -84,7 +84,7 @@ so when the warehouse count disagrees there is nothing to compare it with.
   reconciliation job reports any ledger that breaks the rules.
 - Tenancy is enforced twice, by the API key and by Postgres row level security, and the service
   runs as a role that cannot delete anything. The [security
-  page](.github/SECURITY.md#how-it-is-kept-safe) names each threat, what stops it and the test that
+  page](.github/SECURITY.md#how-it-is-kept-safe) lists what could go wrong, what stops it and what
   checks it.
 - It ships as a distroless container with health and readiness probes, scheduled jobs that run from
   the same image, and logs that never contain keys. The image is built from base images pinned by
