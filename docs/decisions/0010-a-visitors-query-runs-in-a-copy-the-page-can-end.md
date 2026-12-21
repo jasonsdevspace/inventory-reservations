@@ -27,8 +27,8 @@ rolled back. On a second database on the main thread. Or on a second database in
 **What the second database holds.** The demo's opening data, set up from scratch, or the live store
 as it stands.
 
-**How the worker gets a content policy.** GitHub Pages sends no headers, so a worker started from
-its file's address has no policy, whatever the page's markup says. It could go without one, or start
+**How the worker gets a content policy.** GitHub Pages sends no policy header, so a worker started
+from its file's address has none, whatever the page's markup says. It could go without one, or start
 from a one-line `blob:` module that imports the file, which gives it the page's.
 
 ## Decision
@@ -76,22 +76,26 @@ The page never reads a statement from its address and never writes one there.
 - A second database takes memory of its own, so it starts only on the first run. One statement can
   still use a great deal before the clock stops it, and a small phone may reload the tab, which
   loses only the demo's state.
-- The panel's code loads when the panel opens and the worker's on the first run, so a visitor who
-  opens neither downloads only the closed panel, under 1 KB of gzipped script. The worker carries a
-  PGlite client of its own, since the page's is in the page's own script.
+- The closed panel is under 1 KB of gzipped script with the page. The panel is about 5 KB more when
+  it is opened, and the worker about 130 KB on the first run, since it carries a PGlite client of
+  its own where the page's is in the page's own script.
 - The files Postgres starts from are kept for the visit, since each new copy needs them.
-- The limits are the page's own, and the service has none of them.
+- The limits are the page's own. The service has a five second limit on a statement too, which
+  Postgres enforces there and cannot in a browser.
+- A write that gives back more than 100 rows is reported as rows found and not as rows changed,
+  since it was stopped at the limit and Postgres gives no count by then.
 
 ## How it is tested
 
 - Unit tests run the worker's own file on Postgres under Node, with each message cloned as a browser
-  clones it. They hold each limit, a statement that turns off the ledger's trigger to leave the live
-  store refusing an oversell, and the role and the store each query starts with after statements that
-  change both.
+  clones it. They hold the limits on rows, values, errors and answers, a statement that turns off
+  the ledger's trigger to leave the live store refusing an oversell, and the role and the store each
+  query starts with after statements that change both.
 - Unit tests of the page's side end a query at its time and not before, start no worker when one is
   stopped while the store is being saved, and ignore an answer from a worker that was ended.
-- Browser tests stop an endless query by time and by press while the store above takes an order, find
-  that order from a query, and hold markup in a value, a column name and an error to text.
+- A browser test stops an endless query by time while the store above takes an order, and finds that
+  order from the next query. Others stop one by press and hold markup in a value, a column name and
+  an error to text.
 - Browser tests find no request for the panel's code before it opens or the worker's before a run,
   and no marker from a query, an answer or an error in any request, in the address or in storage.
 - The policy test runs a query in the worker, then tries code built from text, a connection to

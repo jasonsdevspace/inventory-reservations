@@ -57,8 +57,8 @@ the right place.
   "Try to break it", find "Catch a bad entry nobody noticed" and press "Write a bad entry", then "Run
   the daily check", then "Fix it with a correcting entry".
 - **[A query of your own](https://jasonsdevspace.com/inventory-reservations/#query).** Under "Write
-  your own query", choose "Delete the history", press "Run it", and read the database's refusal. It
-  runs in a copy, so the store is untouched.
+  your own query", open "More queries to try" and press "Delete the history", then press "Run it"
+  and read the database's refusal. It runs in a copy, so the store is untouched.
 
 The rest of this page is for engineers and uses the service's own words. What the demo calls a store
 is a merchant here, a cart is a checkout hold, a receipt is an idempotency key, and the daily check
