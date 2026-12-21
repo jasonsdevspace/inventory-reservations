@@ -4,9 +4,19 @@ import {
     type CalloutTone,
     ChoiceField,
     InputField,
+    useKeptFocus,
     useStatus,
 } from '@jasonsdevspace/design-kit/react';
-import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+    type ReactNode,
+    type RefObject,
+    useCallback,
+    useEffect,
+    useId,
+    useMemo,
+    useRef,
+    useState,
+} from 'react';
 
 import {
     activelyHeld,
@@ -254,8 +264,12 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
     const [quantity, setQuantity] = useState(1);
     const [busy, setBusy] = useState(false);
     const counter = useRef({ order: 0, cart: 0 });
+    const rowList = useRef<HTMLUListElement>(null);
+    // The store that took the order is kept with it, so a retry goes back there, whichever store
+    // is chosen by then.
     const lastPlacement = useRef<
-        { sku: string; orderId: string; quantity: number; key: string } | undefined
+        | { merchantId: string; sku: string; orderId: string; quantity: number; key: string }
+        | undefined
     >(undefined);
 
     const read = useCallback(
@@ -328,7 +342,7 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
         const key = `key-${orderId}`;
         const subject = named(orderId);
         const asked = quantity;
-        lastPlacement.current = { sku, orderId, quantity: asked, key };
+        lastPlacement.current = { merchantId, sku, orderId, quantity: asked, key };
         return act(
             {
                 subject,
@@ -358,10 +372,15 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
             },
             () =>
                 demo.store.placeOrder(
-                    { merchantId, sku: last.sku, orderId: last.orderId, quantity: last.quantity },
+                    {
+                        merchantId: last.merchantId,
+                        sku: last.sku,
+                        orderId: last.orderId,
+                        quantity: last.quantity,
+                    },
                     strict,
                     {
-                        merchantId,
+                        merchantId: last.merchantId,
                         key: last.key,
                         endpoint: 'place',
                         requestHash: `${last.sku}:${last.orderId}:${String(last.quantity)}`,
@@ -495,7 +514,7 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
 
             {current && (
                 <section className="dk-panel" aria-labelledby={titleId}>
-                    <h3 className="dk-panel-title" id={titleId}>
+                    <h3 className="dk-panel-title" id={titleId} tabIndex={-1}>
                         {itemName(sku)}
                     </h3>
                     <Breakdown inventory={current} />
@@ -574,9 +593,19 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                     </details>
 
                     {(orders.length > 0 || holds.length > 0) && (
-                        <ul className="dk-rows" role="list" aria-label="Open orders and carts">
-                            {orders.map((order) => (
-                                <li key={order.orderId}>
+                        <ul
+                            className="dk-rows"
+                            role="list"
+                            aria-label="Open orders and carts"
+                            ref={rowList}
+                        >
+                            {orders.map((order, index) => (
+                                <Row
+                                    key={order.orderId}
+                                    list={rowList}
+                                    index={index}
+                                    heading={titleId}
+                                >
                                     <div className="dk-row">
                                         <span className="dk-row-text">
                                             <span className="dk-row-title">
@@ -607,9 +636,9 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                                             </Button>
                                         </span>
                                     </div>
-                                </li>
+                                </Row>
                             ))}
-                            {holds.map((state) => {
+                            {holds.map((state, index) => {
                                 const expired = isExpired(state, policyNow);
                                 const seconds = Math.max(
                                     0,
@@ -619,7 +648,12 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                                 );
                                 const cart = named(state.holdId);
                                 return (
-                                    <li key={state.holdId}>
+                                    <Row
+                                        key={state.holdId}
+                                        list={rowList}
+                                        index={orders.length + index}
+                                        heading={titleId}
+                                    >
                                         <div className="dk-row">
                                             <span className="dk-row-text">
                                                 <span className="dk-row-title">
@@ -659,7 +693,7 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                                                 )}
                                             </span>
                                         </div>
-                                    </li>
+                                    </Row>
                                 );
                             })}
                         </ul>
@@ -723,6 +757,33 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
             <RulesPanel demo={demo} merchantId={merchantId} onChange={refresh} />
         </section>
     );
+};
+
+/**
+ * An open order or cart. Its last action takes it away with focus on that action, so focus goes on
+ * to the first control of the row now in its place, or of the row before when it was last, and to
+ * the item's heading once no row is left.
+ */
+const Row = ({
+    list,
+    index,
+    heading,
+    children,
+}: {
+    readonly list: RefObject<HTMLUListElement | null>;
+    readonly index: number;
+    readonly heading: string;
+    readonly children: ReactNode;
+}) => {
+    const row = useKeptFocus<HTMLLIElement>(
+        () => {
+            const rows = list.current?.children;
+            const next = rows?.[index] ?? rows?.[rows.length - 1];
+            return next?.querySelector('button') ?? null;
+        },
+        { fallbacks: [heading] }
+    );
+    return <li ref={row}>{children}</li>;
 };
 
 /** One more thing to try: what it shows, then the control that shows it. */

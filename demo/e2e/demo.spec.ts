@@ -481,3 +481,92 @@ test('the explainer reads without the database, audits clean, and lands a reader
     await expect(rules).toBeInViewport();
     await expect(rules).toBeFocused();
 });
+
+/*
+ * A row's last action takes the row away with focus on it. Focus goes on to the row now in its
+ * place, so the next Tab carries on in the list, and to the item's heading once no row is left,
+ * rather than dropping to the page's body. Paying for a cart turns it into an order, which takes
+ * its place at the head of the list.
+ */
+for (const { action, make, left } of [
+    { action: 'Ship 1 from', make: 'order', left: 'Order 2 has 1 set aside' },
+    { action: 'Cancel 1 from', make: 'order', left: 'Order 2 has 1 set aside' },
+    { action: 'Empty', make: 'cart', left: 'Cart 2 holds 1' },
+    { action: 'Pay for', make: 'cart', left: 'Order 1 has 1 set aside' },
+] as const) {
+    test(`keeps focus in the list when "${action}" takes a row away, pressed by keyboard`, async ({
+        page,
+    }) => {
+        await visit(page);
+        const live = await ready(page);
+        await live
+            .getByRole('radiogroup', { name: 'Choose an item' })
+            .getByRole('radio', { name: /^An item in stock/ })
+            .check();
+        await live.getByText('More to try', { exact: true }).click();
+        const add = live.getByRole('button', {
+            name: make === 'order' ? 'Place an order' : 'Hold it in a cart',
+        });
+        const rows = live
+            .getByRole('list', { name: 'Open orders and carts' })
+            .getByRole('listitem');
+        for (const count of [1, 2]) {
+            await add.click();
+            await expect(rows).toHaveCount(count);
+            await expect(add).not.toHaveAttribute('aria-disabled', 'true');
+        }
+
+        const first = make === 'order' ? 'Order 1' : 'Cart 1';
+        await live.getByRole('button', { name: `${action} ${first}` }).focus();
+        await page.keyboard.press('Enter');
+        const row = rows.filter({ hasText: left });
+        await expect(rows.first()).toContainText(left);
+        await expect(row.getByRole('button').first()).toBeFocused();
+
+        // The last row's last action leaves no row, so focus goes to the item's own heading. A
+        // cart paid for leaves its order behind, which the order's own action then takes away.
+        const last = make === 'order' ? 'Order 2' : action === 'Empty' ? 'Cart 2' : 'Order 1';
+        const lastAction = action === 'Pay for' ? 'Ship 1 from' : action;
+        if (action === 'Pay for') {
+            await live.getByRole('button', { name: 'Empty Cart 2' }).focus();
+            await page.keyboard.press('Enter');
+            await expect(rows).toHaveCount(1);
+            await expect(rows.getByRole('button').first()).toBeFocused();
+        }
+        await live.getByRole('button', { name: `${lastAction} ${last}` }).focus();
+        await page.keyboard.press('Enter');
+        await expect(rows).toHaveCount(0);
+        await expect(live.getByRole('heading', { name: 'An item in stock' })).toBeFocused();
+    });
+}
+
+test('sends a retry to the store that took the order, not the one chosen since', async ({
+    page,
+}) => {
+    await visit(page);
+    const live = await ready(page);
+    const item = (name: RegExp) =>
+        live.getByRole('radiogroup', { name: 'Choose an item' }).getByRole('radio', { name });
+    await item(/^An item in stock/).check();
+    await live.getByRole('button', { name: 'Place an order' }).click();
+    const answers = live.getByRole('list', { name: 'Answers' }).getByRole('listitem');
+    await expect(answers.first()).toContainText('Order 1 went through, with 1 set aside for it.');
+    await expect(item(/^An item in stock\s*,\s*4 available of 5/)).toBeChecked();
+
+    await live.getByText('More to try', { exact: true }).click();
+    const store = (name: string) =>
+        live.getByRole('radiogroup', { name: 'Store' }).getByRole('radio', { name });
+    await store('Globex Corporation').check();
+    await expect(item(/^An item in stock\s*,\s*11 available of 11/)).toBeChecked();
+
+    await live.getByRole('button', { name: 'Retry the last order' }).click();
+    await expect(answers).toHaveCount(2);
+    await expect(answers.first()).toContainText(
+        'Order 1 was sent again with the same receipt. The store placed nothing new and gave the first answer back.'
+    );
+    await expect(item(/^An item in stock\s*,\s*11 available of 11/)).toBeChecked();
+
+    await store('Acme Supply Co').check();
+    await item(/^An item in stock/).check();
+    await expect(item(/^An item in stock\s*,\s*4 available of 5/)).toBeChecked();
+});

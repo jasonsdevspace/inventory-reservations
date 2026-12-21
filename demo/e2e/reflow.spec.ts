@@ -223,9 +223,9 @@ test("a chart's label names the buyers each number belongs to", async ({ page })
 });
 
 /*
- * A link to the live store lands on it, and the first step reads "Press 'Place an order' twice".
- * On a phone the button and the answer to the second press are on that first screen, so the step
- * is done without scrolling to find either.
+ * A link to the live store lands on it once the store has loaded, with no scrolling by hand, and the
+ * first step reads "Press 'Place an order' twice". On a phone the button and the answer to the
+ * second press are on that first screen, so the step is done without scrolling to find either.
  */
 test('keeps the first step and its refusal on the first screen of a phone, at 390 by 844', async ({
     page,
@@ -233,7 +233,6 @@ test('keeps the first step and its refusal on the first screen of a phone, at 39
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('./#live');
     await started(page);
-    await page.evaluate("document.getElementById('live').scrollIntoView()");
     const place = page.getByRole('button', { name: 'Place an order' });
     await expect(place).toBeInViewport({ ratio: 1 });
     await place.click();

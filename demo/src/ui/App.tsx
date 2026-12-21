@@ -25,10 +25,12 @@ const SETTLE_MS = 3000;
 /**
  * A link from the explainer names a section. The browser scrolls to it on
  * arrival when it is there, and does nothing when it only renders once
- * Postgres is up. So a section that was missing on arrival is scrolled to
- * and focused when it appears, and held there while the panels above it
- * finish arriving, unless the reader has scrolled, pressed or clicked
- * since, in which case the page is theirs and stays where they put it.
+ * Postgres is up. The live store's loading card carries the store's id, so
+ * the browser lands on the card, which counts as missing too. So a section
+ * that was missing or still loading on arrival is scrolled to and focused
+ * when it appears, and held there while the panels above it finish
+ * arriving, unless the reader has scrolled, pressed or clicked since, in
+ * which case the page is theirs and stays where they put it.
  */
 const useLandOnSection = (ready: boolean) => {
     const pending = useRef(false);
@@ -36,7 +38,8 @@ const useLandOnSection = (ready: boolean) => {
     useEffect(() => {
         const id = window.location.hash.slice(1);
         if (!id) return undefined;
-        pending.current = document.getElementById(id) === null;
+        const drawn = ':not([data-loading], [data-loading] *)';
+        pending.current = !document.getElementById(id)?.matches(drawn);
         const takeOver = () => {
             taken.current = true;
         };
@@ -123,7 +126,12 @@ export const App = () => {
                         <Demo demo={boot.demo} />
                     </StatusProvider>
                 ) : (
-                    <section className="dk-panel" id="live" tabIndex={-1}>
+                    <section
+                        className="dk-panel"
+                        id="live"
+                        tabIndex={-1}
+                        data-loading={boot.state === 'starting' ? '' : undefined}
+                    >
                         <h2 className="dk-panel-title">Try it yourself</h2>
                         {boot.state === 'starting' ? (
                             <p className="dk-note">
