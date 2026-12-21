@@ -92,7 +92,23 @@ const withinDeadline = <T>(work: Promise<T>, ms: number): Promise<T> => {
 };
 const MAX_IDEMPOTENCY_KEY = 255;
 
-const identifier = { type: 'string', minLength: 1, maxLength: MAX_PATH_IDENTIFIER } as const;
+/**
+ * An id is kept exactly as it was sent, or refused.
+ *
+ * Postgres cannot hold a NUL in text, and half of a surrogate pair has no UTF-8 form, so it would
+ * be stored as a different character. The pattern is matched by whole code points, so an emoji,
+ * which is a complete pair, passes.
+ */
+const identifier = {
+    type: 'string',
+    minLength: 1,
+    maxLength: MAX_PATH_IDENTIFIER,
+    pattern: '^[^\\u0000\\ud800-\\udfff]+$',
+} as const;
+
+const inventoryParams = { type: 'object', properties: { sku: identifier } } as const;
+const orderParams = { type: 'object', properties: { orderId: identifier } } as const;
+const holdParams = { type: 'object', properties: { holdId: identifier } } as const;
 
 const orderBody = {
     type: 'object',
@@ -429,37 +445,41 @@ export const createServer = async ({
         request.merchant = merchant;
     });
 
-    app.get<{ Params: { sku: string } }>('/inventory/:sku', async (request, response) => {
-        const { sku } = request.params;
-        const inventory = await store.readInventory(request.merchant.id, sku);
+    app.get<{ Params: { sku: string } }>(
+        '/inventory/:sku',
+        { schema: { params: inventoryParams } },
+        async (request, response) => {
+            const { sku } = request.params;
+            const inventory = await store.readInventory(request.merchant.id, sku);
 
-        if (!inventory) {
-            return response.status(404).send({ error: { kind: 'unknown_sku', sku } });
+            if (!inventory) {
+                return response.status(404).send({ error: { kind: 'unknown_sku', sku } });
+            }
+            const { stock, entries, now } = inventory;
+            /*
+             * Counts of units, as a client expects them.
+             *
+             * The ledger stores a commitment as a negative entry, which is what
+             * lets one sum explain every unit, but that is how storage works and
+             * not something a caller should have to know. So each figure here is
+             * a plain count: units on hand, units reserved for orders, units held
+             * in checkouts, and units that can still be sold. Holds are reported
+             * apart from orders, so a merchant can see how much stock is sitting
+             * in carts. Available goes below zero only when more is committed
+             * than exists, which a backorder policy allows on purpose.
+             */
+            // Negating an empty sum gives negative zero, which JSON writes as 0
+            // but strict comparisons do not treat as zero.
+            const reserved = -reservedForOrders(entries);
+            return response.send({
+                sku,
+                onHand: stock.physical,
+                reserved: reserved === 0 ? 0 : reserved,
+                held: activelyHeld(entries, now),
+                available: salableQuantity(stock, entries, policy, now),
+            });
         }
-        const { stock, entries, now } = inventory;
-        /*
-         * Counts of units, as a client expects them.
-         *
-         * The ledger stores a commitment as a negative entry, which is what
-         * lets one sum explain every unit, but that is how storage works and
-         * not something a caller should have to know. So each figure here is
-         * a plain count: units on hand, units reserved for orders, units held
-         * in checkouts, and units that can still be sold. Holds are reported
-         * apart from orders, so a merchant can see how much stock is sitting
-         * in carts. Available goes below zero only when more is committed
-         * than exists, which a backorder policy allows on purpose.
-         */
-        // Negating an empty sum gives negative zero, which JSON writes as 0
-        // but strict comparisons do not treat as zero.
-        const reserved = -reservedForOrders(entries);
-        return response.send({
-            sku,
-            onHand: stock.physical,
-            reserved: reserved === 0 ? 0 : reserved,
-            held: activelyHeld(entries, now),
-            available: salableQuantity(stock, entries, policy, now),
-        });
-    });
+    );
 
     app.post<{ Body: { sku: string; orderId: string; quantity: number } }>(
         '/orders',
@@ -484,7 +504,7 @@ export const createServer = async ({
 
     app.post<{ Params: { orderId: string }; Body: { sku: string; quantity: number } }>(
         '/orders/:orderId/shipments',
-        { schema: { body: amendmentBody, headers: idempotencyHeaders } },
+        { schema: { params: orderParams, body: amendmentBody, headers: idempotencyHeaders } },
         async (request, response) => {
             const { orderId } = request.params;
             const { sku, quantity } = request.body;
@@ -505,7 +525,7 @@ export const createServer = async ({
 
     app.post<{ Params: { orderId: string }; Body: { sku: string; quantity: number } }>(
         '/orders/:orderId/cancellations',
-        { schema: { body: amendmentBody, headers: idempotencyHeaders } },
+        { schema: { params: orderParams, body: amendmentBody, headers: idempotencyHeaders } },
         async (request, response) => {
             const { orderId } = request.params;
             const { sku, quantity } = request.body;
@@ -555,7 +575,7 @@ export const createServer = async ({
 
     app.post<{ Params: { holdId: string }; Body: { sku: string } }>(
         '/holds/:holdId/extensions',
-        { schema: { body: holdActionBody, headers: idempotencyHeaders } },
+        { schema: { params: holdParams, body: holdActionBody, headers: idempotencyHeaders } },
         async (request, response) => {
             const { holdId } = request.params;
             const { sku } = request.body;
@@ -577,7 +597,7 @@ export const createServer = async ({
 
     app.post<{ Params: { holdId: string }; Body: { sku: string; orderId: string } }>(
         '/holds/:holdId/conversions',
-        { schema: { body: conversionBody, headers: idempotencyHeaders } },
+        { schema: { params: holdParams, body: conversionBody, headers: idempotencyHeaders } },
         async (request, response) => {
             const { holdId } = request.params;
             const { sku, orderId } = request.body;
@@ -599,7 +619,7 @@ export const createServer = async ({
 
     app.post<{ Params: { holdId: string }; Body: { sku: string } }>(
         '/holds/:holdId/releases',
-        { schema: { body: holdActionBody, headers: idempotencyHeaders } },
+        { schema: { params: holdParams, body: holdActionBody, headers: idempotencyHeaders } },
         async (request, response) => {
             const { holdId } = request.params;
             const { sku } = request.body;
