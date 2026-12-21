@@ -1,89 +1,87 @@
-import { Button, Callout } from '@jasonsdevspace/design-kit/react';
-import { useState } from 'react';
+import { Button, Callout, type CalloutTone, useStatus } from '@jasonsdevspace/design-kit/react';
+import { type ReactNode, useId, useRef, useState } from 'react';
 
-import { withTenant } from '../../../src/postgres/pool/connection.js';
-import { reconcileAll } from '../../../src/postgres/reconcile/reconcile.js';
-import { DEMO_STOCK } from '../../../src/postgres/seed/demo-data.js';
 import type { DemoDatabase } from '../db/boot.js';
-import { Detail, type Report, TONES } from './Demo.js';
+import {
+    type AttemptKey,
+    ATTEMPTS,
+    type BadEntry,
+    fixBadEntry,
+    lastItem,
+    otherStore,
+    type Pools,
+    type Result,
+    runDailyCheck,
+    writeBadEntry,
+} from './attempts.js';
+import { itemName, storeName } from './Demo.js';
+import {
+    type Answer,
+    couldNotRun,
+    postgresSaid,
+    PREFIXES,
+    rolesOf,
+    spoken,
+    sqlSent,
+    type Statement,
+    timeIn,
+    totalMs,
+    type Verdict,
+    watchedPools,
+} from './tries.js';
 
-/**
- * Attempts a visitor can make to get round the rules, each answered by
- * Postgres itself. The messages shown are the database's own.
- */
-interface Attempt {
-    readonly title: string;
-    readonly explains: string;
-    readonly run: (demo: DemoDatabase, merchantId: string) => Promise<Report>;
-}
-
-/**
- * A refusal here is the rule holding, so it reads as a success. Only an
- * attempt that got through would be a problem.
- */
-const refusal = async (work: Promise<unknown>, succeeded: string): Promise<Report> => {
-    try {
-        await work;
-        return { tone: 'refused', text: succeeded };
-    } catch (error) {
-        return {
-            tone: 'ok',
-            text: `Postgres refused it: ${error instanceof Error ? error.message : String(error)}`,
-        };
-    }
+/** Each try's words: its outcome as a title, its button, given the other store's name, and why. */
+const WORDS: Readonly<
+    Record<
+        AttemptKey,
+        {
+            readonly title: string;
+            readonly button: (otherStore: string) => string;
+            readonly explains: string;
+        }
+    >
+> = {
+    'store-edit': {
+        title: 'Rewrite the history as the store',
+        button: () => 'Change a past entry',
+        explains:
+            'The store connects to the database with a login that may add to the history but never change or delete it.',
+    },
+    'owner-edit': {
+        title: "Rewrite the history as the database's owner",
+        button: () => 'Change a past entry as the owner',
+        explains:
+            'The owner may do anything, so a rule inside the database, called a trigger, refuses the change instead. A mistake is fixed by adding an entry that corrects it.',
+    },
+    'unnamed-read': {
+        title: "Peek at every store's stock",
+        button: () => 'Read stock without naming a store',
+        explains:
+            'On every row, the database checks which store the query is for. A query that never says gets nothing back, never everything.',
+    },
+    'other-store': {
+        title: "Slip an entry into another store's history",
+        button: (other) => `Write to ${other}'s history`,
+        explains:
+            'Each write first says which store it is for, and the database checks every row against that store, even in a hand-written query.',
+    },
 };
 
-const ATTEMPTS: readonly Attempt[] = [
-    {
-        title: 'Edit a ledger entry as the service',
-        explains:
-            'The service connects as a role with no right to update or delete, so the history cannot be rewritten through it.',
-        run: ({ app }) =>
-            refusal(
-                app.query('update reservations set quantity = -99'),
-                'The update went through.'
-            ),
-    },
-    {
-        title: 'Edit it as the database owner',
-        explains:
-            'The owner has every privilege, so a trigger refuses instead. The fix for a mistake is a compensating entry.',
-        run: ({ owner }) =>
-            refusal(
-                owner.query('update reservations set quantity = -99'),
-                'The update went through.'
-            ),
-    },
-    {
-        title: 'Read stock without saying whose',
-        explains:
-            'Row level security reads the merchant from the transaction. A query that forgets to say gets nothing, not everything.',
-        run: async ({ app }) => {
-            const { rows } = await app.query<{ n: number }>('select count(*)::int as n from stock');
-            const seen = rows[0]?.n ?? 0;
-            return {
-                tone: seen === 0 ? 'ok' : 'refused',
-                text: `The query ran and saw ${seen} rows of stock, out of every merchant's.`,
-            };
-        },
-    },
-    {
-        title: "Write another merchant's entry",
-        explains:
-            'Declared as one merchant, the service cannot write a row belonging to another, even with a hand-written query.',
-        run: ({ app }, merchantId) =>
-            refusal(
-                withTenant(app, merchantId, (client) =>
-                    client.query(
-                        `insert into reservations (merchant_id, sku, order_id, quantity, reason)
-                         values ($1, 'DEMO-1', 'intruder', -1, 'order_placed')`,
-                        [merchantId === 'acme' ? 'globex' : 'acme']
-                    )
-                ),
-                'The write went through.'
-            ),
-    },
-];
+/** design-kit's tone for each kind of answer. */
+const TONES = {
+    held: 'success',
+    problem: 'danger',
+    found: 'warning',
+    info: 'info',
+} as const satisfies Record<Verdict, CalloutTone>;
+
+/** A card's last answer, what the database did for it, and how many times the card was tried. */
+interface Kept {
+    readonly answer: Answer;
+    readonly statements: readonly Statement[];
+    readonly findings?: unknown;
+    readonly tries: number;
+}
 
 export const RulesPanel = ({
     demo,
@@ -94,124 +92,230 @@ export const RulesPanel = ({
     readonly merchantId: string;
     readonly onChange: () => Promise<void>;
 }) => {
-    const [answers, setAnswers] = useState<Record<string, Report>>({});
-    const [broken, setBroken] = useState(false);
-    const answer = (key: string, report: Report) =>
-        setAnswers((current) => ({ ...current, [key]: report }));
+    const say = useStatus();
+    // A link to the panel from the page on how it works or the README lands on it open, before
+    // anything scrolls, and once a visitor closes it, it stays closed.
+    const [open, setOpen] = useState(() => window.location.hash === '#rules');
+    const [kept, setKept] = useState<Readonly<Partial<Record<string, Kept>>>>({});
+    const tries = useRef(new Map<string, number>());
+    const [bad, setBad] = useState<BadEntry | undefined>(undefined);
 
-    const reconcile = async (key: string) => {
-        const findings = await reconcileAll(demo.app, demo.store, { policy: { kind: 'strict' } });
-        answer(
-            key,
-            findings.length === 0
-                ? { tone: 'ok', text: 'Reconciliation found nothing wrong.' }
-                : {
-                      tone: 'refused',
-                      text: 'Reconciliation found a problem, and fixed nothing.',
-                      detail: findings,
-                  }
-        );
+    /**
+     * Runs one try through pools of its own, so its record holds only its own statements, and
+     * catches whatever it throws, so no press goes unanswered. The answer is said on the page's
+     * status line, where the same words said again are heard again.
+     */
+    const attempt = async (key: string, work: (pools: Pools) => Promise<Result>) => {
+        const pools = watchedPools(demo.db);
+        let result: Result;
+        try {
+            result = await work(pools);
+        } catch (error) {
+            result = { answer: couldNotRun(error) };
+        }
+        const count = (tries.current.get(key) ?? 0) + 1;
+        tries.current.set(key, count);
+        setKept((current) => ({
+            ...current,
+            [key]: { ...result, statements: [...pools.statements], tries: count },
+        }));
+        say(spoken(result.answer));
     };
 
-    // The merchant's last product, which the walkthrough above leaves alone.
-    const target =
-        DEMO_STOCK.filter((row) => row.merchantId === merchantId).at(-1)?.sku ?? 'DEMO-1';
+    const writeBad = () =>
+        attempt('check', async (pools) => {
+            const entry = { merchantId, sku: lastItem(merchantId) };
+            const result = await writeBadEntry(pools, entry, itemName(entry.sku));
+            setBad(entry);
+            await onChange();
+            return result;
+        });
 
-    const writeByHand = async (quantity: number, reason: string) => {
-        await demo.owner.query(
-            `insert into reservations (merchant_id, sku, order_id, quantity, reason)
-             values ($1, $2, 'by-hand', $3, $4)`,
-            [merchantId, target, quantity, reason]
-        );
-        await onChange();
-    };
+    const fix = (entry: BadEntry) =>
+        attempt('check', async (pools) => {
+            const result = await fixBadEntry(pools, entry);
+            setBad(undefined);
+            await onChange();
+            return result;
+        });
 
     return (
         <section className="dk-panel" id="rules" tabIndex={-1} aria-labelledby="rules-title">
-            <h2 className="dk-panel-title" id="rules-title">
-                Try to break it
-            </h2>
-            <p className="dk-note">
-                Each of these goes round the store and talks to Postgres directly, the way a bug or
-                a hand-written query would.
-            </p>
-            <div className="dk-sections">
-                {ATTEMPTS.map((attempt) => (
-                    <section key={attempt.title}>
-                        <h3>{attempt.title}</h3>
-                        <p>{attempt.explains}</p>
-                        <div className="dk-actions">
-                            <Button
-                                onClick={() =>
-                                    void attempt
-                                        .run(demo, merchantId)
-                                        .then((report) => answer(attempt.title, report))
-                                }
-                                aria-label={`Try it: ${attempt.title}`}
-                            >
-                                Try it
-                            </Button>
-                        </div>
-                        <Answer report={answers[attempt.title]} />
-                    </section>
-                ))}
-
-                <section>
-                    <h3>Break the ledger, then reconcile</h3>
-                    <p>
-                        As the owner, cancel five units of an order that never reserved any. The
-                        reconciliation job finds it, and leaves the fix to a person, who records it
-                        with a compensating entry.
+            <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+                <summary>
+                    <h2 className="dk-panel-title" id="rules-title">
+                        Try to break it
+                    </h2>
+                </summary>
+                <div className="dk-stack">
+                    <p className="dk-note">
+                        Each try skips the store&apos;s usual checks and sends its own SQL straight
+                        to the database, the way a bug or a hand-written query would.
                     </p>
-                    <div className="dk-actions">
-                        {broken ? (
-                            <Button
-                                onClick={() =>
-                                    void writeByHand(-5, 'adjustment').then(() => {
-                                        setBroken(false);
-                                        return reconcile('reconcile');
-                                    })
-                                }
+                    <div className="dk-sections">
+                        {ATTEMPTS.map((each) => (
+                            <Card
+                                key={each.key}
+                                title={WORDS[each.key].title}
+                                kept={kept[each.key]}
+                                explains={WORDS[each.key].explains}
                             >
-                                Fix it with a compensating entry
-                            </Button>
-                        ) : (
-                            <Button
-                                onClick={() =>
-                                    void writeByHand(5, 'order_canceled').then(() => {
-                                        setBroken(true);
-                                        answer('reconcile', {
-                                            tone: 'info',
-                                            text: `Wrote a cancellation for order by-hand on ${target}, which reserved nothing.`,
-                                        });
-                                    })
-                                }
-                            >
+                                <Button
+                                    onClick={() =>
+                                        void attempt(each.key, (pools) =>
+                                            each.run(pools, merchantId)
+                                        )
+                                    }
+                                >
+                                    {WORDS[each.key].button(storeName(otherStore(merchantId)))}
+                                </Button>
+                            </Card>
+                        ))}
+
+                        {/* The steps stand in their order and never swap under focus, so a
+                            keyboard press after the bad entry cannot skip the check. */}
+                        <Card
+                            title="Catch a bad entry nobody noticed"
+                            kept={kept.check}
+                            explains="The bad entry is a cancellation, written as the owner, for an order that never reserved anything. The daily check compares every item's history against the rules a correct one keeps. It reports what is wrong and fixes nothing, so a person adds the correcting entry."
+                        >
+                            <Button off={bad !== undefined} onClick={() => void writeBad()}>
                                 Write a bad entry
                             </Button>
-                        )}
-                        <Button onClick={() => void reconcile('reconcile')}>
-                            Run reconciliation
-                        </Button>
+                            <Button onClick={() => void attempt('check', runDailyCheck)}>
+                                Run the daily check
+                            </Button>
+                            <Button
+                                off={bad === undefined}
+                                onClick={() => {
+                                    if (bad) void fix(bad);
+                                }}
+                            >
+                                Fix it with a correcting entry
+                            </Button>
+                        </Card>
                     </div>
-                    <Answer report={answers.reconcile} />
-                </section>
-            </div>
+                </div>
+            </details>
+        </section>
+    );
+};
+
+/** One try: its outcome as a title, its buttons, its last answer, then why it is answered so. */
+const Card = ({
+    title,
+    kept,
+    explains,
+    children,
+}: {
+    readonly title: string;
+    readonly kept: Kept | undefined;
+    readonly explains: string;
+    readonly children: ReactNode;
+}) => {
+    const headingId = useId();
+    return (
+        <section>
+            <h3 id={headingId}>{title}</h3>
+            <div className="dk-actions">{children}</div>
+            <Answered kept={kept} headingId={headingId} />
+            <p>{explains}</p>
         </section>
     );
 };
 
 /**
- * What Postgres answered, read out as it arrives, with what it returned in the callout's detail.
- * The callout is live, and a change inside its message is read out again, so what was returned
- * sits in the detail, outside the message, where opening it reads nothing.
+ * A card's last answer, kept to read at the visitor's own pace, since it is said on the page's
+ * status line. What the database did sits in the callout's detail, outside the message.
  */
-const Answer = ({ report }: { readonly report: Report | undefined }) => (
-    <Callout
-        tone={report ? TONES[report.tone] : 'info'}
-        live="status"
-        detail={report?.detail !== undefined && <Detail value={report.detail} />}
-    >
-        {report?.text}
-    </Callout>
+const Answered = ({
+    kept,
+    headingId,
+}: {
+    readonly kept: Kept | undefined;
+    readonly headingId: string;
+}) => {
+    if (!kept) return null;
+    const { answer } = kept;
+    return (
+        <Callout
+            tone={TONES[answer.verdict]}
+            prefix={PREFIXES[answer.verdict]}
+            title={answer.title}
+            detail={<Evidence kept={kept} headingId={headingId} />}
+        >
+            {answer.text}
+        </Callout>
+    );
+};
+
+/**
+ * What the database did for a try, out of the way until someone wants it. What Postgres said comes
+ * first, since the daily check sends many statements. Each block is named by its term and its
+ * card's heading, so the regions of two open records never share a name.
+ */
+const Evidence = ({ kept, headingId }: { readonly kept: Kept; readonly headingId: string }) => {
+    const { statements, tries } = kept;
+    const time = timeIn(totalMs(statements));
+    const saidId = useId();
+    const sentId = useId();
+    return (
+        <>
+            <p className="dk-note">
+                Try {tries}. Postgres answered {time}.
+            </p>
+            <details>
+                <summary>Show what the database did</summary>
+                <dl className="dk-terms">
+                    <div>
+                        <dt>Ran as</dt>
+                        {rolesOf(statements).map(({ role, name }) => (
+                            <dd key={role}>
+                                <code translate="no">{role}</code>, {name}
+                            </dd>
+                        ))}
+                        <dd>
+                            The database in this page has one session, so each try starts by
+                            choosing who it runs as, with <code translate="no">set role</code> for
+                            the store&apos;s login or <code translate="no">reset role</code> for the
+                            owner. Outside this demo, the store logs in as{' '}
+                            <code translate="no">reservations_app</code> and cannot switch to any
+                            other role.
+                        </dd>
+                    </div>
+                    <div>
+                        <dt id={saidId}>Postgres said</dt>
+                        <dd>
+                            <Code
+                                labelledBy={`${saidId} ${headingId}`}
+                                text={postgresSaid(statements, kept.findings)}
+                            />
+                        </dd>
+                    </div>
+                    <div>
+                        <dt id={sentId}>SQL sent</dt>
+                        <dd>
+                            <Code
+                                labelledBy={`${sentId} ${headingId}`}
+                                text={sqlSent(statements)}
+                            />
+                        </dd>
+                    </div>
+                    <div>
+                        <dt>Answered</dt>
+                        <dd>
+                            On try {tries}, {time}
+                        </dd>
+                    </div>
+                </dl>
+            </details>
+        </>
+    );
+};
+
+/** Words that went or came back, as they were, in a block that scrolls by keyboard where wide. */
+const Code = ({ labelledBy, text }: { readonly labelledBy: string; readonly text: string }) => (
+    <pre className="dk-code" role="region" aria-labelledby={labelledBy} tabIndex={0} translate="no">
+        <code>{text}</code>
+    </pre>
 );

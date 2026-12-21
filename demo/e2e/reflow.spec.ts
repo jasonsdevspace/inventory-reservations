@@ -103,8 +103,22 @@ for (const { width, scale } of SCREENS) {
         await page.getByText('Show the technical details').first().click();
         await page.getByText("The store's history for this item").click();
         await page.getByText('Show the numbers', { exact: true }).click();
-        await page.getByRole('button', { name: /^Try it: Edit it as/ }).click();
-        await expect(page.getByText(/Postgres refused it/)).toBeVisible();
+        // Every try under "Try to break it", each with its record of what the database did open.
+        const rules = page.getByRole('region', { name: 'Try to break it' });
+        await rules.getByText('Try to break it', { exact: true }).click();
+        for (const name of [
+            'Change a past entry',
+            'Change a past entry as the owner',
+            'Read stock without naming a store',
+            /^Write to .+'s history$/,
+            'Run the daily check',
+        ]) {
+            await rules.getByRole('button', { name, exact: true }).click();
+        }
+        const records = rules.getByText('Show what the database did', { exact: true });
+        await expect(records).toHaveCount(5);
+        for (const record of await records.all()) await record.click();
+        await expect(rules.getByRole('region', { name: 'SQL sent' })).toHaveCount(5);
         expect(await page.evaluate(PAST_THE_EDGE)).toEqual([]);
 
         const chart = page.locator('.chart').first();

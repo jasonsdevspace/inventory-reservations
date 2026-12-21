@@ -571,12 +571,17 @@ test('the explainer reads without the database, audits clean, and lands a reader
 
     // A story's link names a section that only exists once Postgres is up. The
     // page lands there when it appears, rather than leaving the reader at the top.
-    await page.getByRole('link', { name: /find "Edit a ledger entry as the service"/ }).click();
+    await page.getByRole('link', { name: /find "Rewrite the history as the store"/ }).click();
     await expect(page).toHaveURL(/#rules$/);
     await ready(page);
     const rules = page.getByRole('region', { name: 'Try to break it' });
     await expect(rules).toBeInViewport();
     await expect(rules).toBeFocused();
+    // The panel sits behind its summary, and a link to it lands on it open.
+    await expect(rules.locator('details').first()).toHaveAttribute('open', '');
+    await expect(
+        rules.getByRole('button', { name: 'Change a past entry', exact: true })
+    ).toBeVisible();
 });
 
 /*

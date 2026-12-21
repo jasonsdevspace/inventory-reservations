@@ -22,6 +22,20 @@ import type {
 
 type Release = () => void;
 
+/** One statement as it went to Postgres, with its parameters, how long it took and its answer. */
+export interface Sent {
+    readonly text: string;
+    readonly values?: readonly unknown[] | undefined;
+    /** Milliseconds from sending the statement to its answer, measured once the session is free. */
+    readonly ms: number;
+    readonly rows?: readonly unknown[];
+    readonly affected?: number | undefined;
+    readonly error?: unknown;
+}
+
+/** Told of every statement a pool sends, the role it switches to included. */
+export type Watch = (sent: Sent) => void;
+
 const queues = new WeakMap<PGlite, Promise<void>>();
 
 /** Waits for the session to be free, and returns how to free it again. */
@@ -39,19 +53,60 @@ const acquire = async (db: PGlite): Promise<Release> => {
     return release;
 };
 
-const run = async <R>(db: PGlite, text: string, values?: unknown[]): Promise<QueryResult<R>> => {
-    const result = await db.query<R>(text, values);
+/** Sends one statement, and tells the watcher what went and what came back, if there is one. */
+const sent = async <T>(
+    watch: Watch | undefined,
+    { text, values }: Pick<Sent, 'text' | 'values'>,
+    send: () => Promise<T>,
+    answer: (result: T) => Pick<Sent, 'rows' | 'affected'>
+): Promise<T> => {
+    const started = performance.now();
+    try {
+        const result = await send();
+        watch?.({ text, values, ms: performance.now() - started, ...answer(result) });
+        return result;
+    } catch (error) {
+        watch?.({ text, values, ms: performance.now() - started, error });
+        throw error;
+    }
+};
+
+const run = async <R>(
+    db: PGlite,
+    text: string,
+    values: unknown[] | undefined,
+    watch: Watch | undefined
+): Promise<QueryResult<R>> => {
+    const result = await sent(
+        watch,
+        { text, values },
+        () => db.query<R>(text, values),
+        (answer) => ({ rows: answer.rows, affected: answer.affectedRows })
+    );
     // PGlite reports affected rows for writes and rows for reads. The store
     // reads rowCount the way pg sets it, which is the count either way.
     const affected = result.affectedRows ?? 0;
     return { rows: result.rows, rowCount: affected > 0 ? affected : result.rows.length };
 };
 
-export const createPglitePool = (db: PGlite, role?: string): ConnectionPool => {
+/** Runs a statement with no parameters, such as a change of role, in front of the watcher. */
+const exec = (db: PGlite, text: string, watch: Watch | undefined) =>
+    sent(
+        watch,
+        { text },
+        () => db.exec(text),
+        () => ({})
+    );
+
+/**
+ * A pool on the database, as the role given or else as the owner. A watcher, where one is given,
+ * is told of every statement this pool sends, and of no other pool's.
+ */
+export const createPglitePool = (db: PGlite, role?: string, watch?: Watch): ConnectionPool => {
     const connect = async (): Promise<Connection> => {
         const release = await acquire(db);
         try {
-            await db.exec(role ? `set role ${role}` : 'reset role');
+            await exec(db, role ? `set role ${role}` : 'reset role', watch);
         } catch (error) {
             release();
             throw error;
@@ -59,7 +114,7 @@ export const createPglitePool = (db: PGlite, role?: string): ConnectionPool => {
 
         let released = false;
         return {
-            query: <R>(text: string, values?: unknown[]) => run<R>(db, text, values),
+            query: <R>(text: string, values?: unknown[]) => run<R>(db, text, values, watch),
             release: (destroy) => {
                 if (released) return;
                 released = true;
@@ -67,7 +122,9 @@ export const createPglitePool = (db: PGlite, role?: string): ConnectionPool => {
                 // transaction. There is no second session to fall back on, so
                 // this one is put back in a known state before anyone else
                 // gets it.
-                const reset = destroy ? db.exec('rollback').catch(() => undefined) : undefined;
+                const reset = destroy
+                    ? exec(db, 'rollback', watch).catch(() => undefined)
+                    : undefined;
                 void Promise.resolve(reset).then(release);
             },
         };

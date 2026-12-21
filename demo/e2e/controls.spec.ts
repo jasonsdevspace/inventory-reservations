@@ -305,34 +305,35 @@ test('draws the technical details inside a report, its summary at least 24px tal
     expect((await summary.boundingBox())?.height).toBeGreaterThanOrEqual(24);
 });
 
-test("keeps what the store returned out of the rules panel's live message", async ({ page }) => {
-    await page.goto('.');
+test('keeps what the database did out of every live region under "Try to break it"', async ({
+    page,
+}) => {
+    await page.goto('./#rules');
     const rules = page.getByRole('region', { name: 'Try to break it' });
-    await expect(rules.getByRole('button', { name: 'Write a bad entry' })).toBeVisible({
-        timeout: 60_000,
-    });
-    await rules.getByRole('button', { name: 'Write a bad entry' }).click();
+    const write = rules.getByRole('button', { name: 'Write a bad entry' });
+    await expect(write).toBeVisible({ timeout: 60_000 });
+    await write.click();
     await expect(
-        rules.getByRole('button', { name: 'Fix it with a compensating entry' })
-    ).toBeVisible();
-    await rules.getByRole('button', { name: 'Run reconciliation' }).click();
-    const message = rules.getByRole('status').filter({ hasText: 'found a problem' });
-    await expect(message).toBeVisible();
-    await expect(rules.locator('details')).toHaveCount(1);
-    await expect(rules.locator('[role=status] details')).toHaveCount(0);
+        rules.getByRole('button', { name: 'Fix it with a correcting entry' })
+    ).not.toHaveAttribute('aria-disabled', 'true');
+    await rules.getByRole('button', { name: 'Run the daily check' }).click();
+    const callout = rules.locator('.dk-callout', { hasText: 'A bad entry in the history.' });
+    await expect(callout).toBeVisible();
 
-    // The live region holds the tone's word and the message alone, and what was returned sits in
-    // the same callout's detail, after the message.
-    await expect(message).toHaveText('Error: Reconciliation found a problem, and fixed nothing.');
-    const callout = message.locator(
-        'xpath=parent::*[contains(concat(" ", @class, " "), " dk-callout ")]'
+    // The answer is said on the page's status line, so the card holds no live region of its own,
+    // and what the database did sits in the callout's detail, after the message.
+    await expect(rules.locator('[role=status], [role=alert], [role=log], [aria-live]')).toHaveCount(
+        0
     );
-    await expect(callout).toHaveCount(1);
     const detail = callout.locator(':scope > .dk-callout-detail');
-    await expect(detail.locator('summary')).toHaveText('Show the technical details');
+    await expect(detail.locator('summary')).toHaveText('Show what the database did');
     await detail.locator('summary').click();
-    await expect(detail.getByRole('region', { name: 'Show the technical details' })).toBeVisible();
-    await expect(message).toHaveText('Error: Reconciliation found a problem, and fixed nothing.');
+    await expect(detail.getByRole('region', { name: 'SQL sent' })).toBeVisible();
+    await expect(detail.getByRole('region', { name: 'Postgres said' })).toContainText(
+        '"orderId": "by-hand"'
+    );
+    const summary = detail.locator('summary');
+    expect((await summary.boundingBox())?.height).toBeGreaterThanOrEqual(24);
 });
 
 /*
