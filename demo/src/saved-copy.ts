@@ -22,10 +22,11 @@ const MIGRATION = new URL('../../src/postgres/migrate/', import.meta.url);
 
 /**
  * What the page never uses in PGlite's own data file: the script a blank database is set up from,
- * the files extensions are built with, and the libraries that turn text into other encodings.
+ * the files extensions are built with, and the libraries that convert between UTF-8 and another
+ * encoding.
  *
- * LATIN1's library stays, since it works. A query that asks for one of the others froze Postgres in
- * a browser before they were taken out, and now gets an error. Should PGlite fix that freeze, taking
+ * LATIN1's library stays, since it works. A query that needed one of the others froze Postgres in a
+ * browser before they were taken out, and now gets an error. Should PGlite fix that freeze, taking
  * them out starts to cost a visitor something, and is worth weighing again.
  */
 const UNUSED = [/\/postgres\.bki$/, /\/pgxs\//, /\/utf8_and_(?!iso8859_1\.)\w+\.so$/];
@@ -78,8 +79,9 @@ interface DatabaseFolder {
 
 /**
  * PGlite's data file with the unused parts filled with zeros, which compress to almost nothing.
- * PGlite refuses the file at any other size, so they are filled and not removed. The file is one
- * run of the files a database then finds in its folder, so each is found by what it holds.
+ * PGlite refuses the file at any other size, so they are filled and not removed. The data file is
+ * many files end to end with no names between them, so each part is read from the running database
+ * by its path, then found in the data file by its contents.
  */
 const blankUnused = (data: Buffer, db: PGlite) => {
     const FS = db.Module.FS as DatabaseFolder;
