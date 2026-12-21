@@ -116,8 +116,8 @@ waiting, refuse an order once its retries run out.
 
 | Strategy     | Orders a second | Slowest 1% | Refused   |
 | ------------ | --------------- | ---------- | --------- |
-| Row lock     | about 700       | 56 ms      | none      |
-| Serializable | about 320       | 584 ms     | 47 of 600 |
+| Row lock     | about 720       | 67 ms      | none      |
+| Serializable | about 370       | 670 ms     | 35 of 600 |
 
 ## Decisions
 

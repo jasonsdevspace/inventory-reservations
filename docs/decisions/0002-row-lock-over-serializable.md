@@ -2,6 +2,15 @@
 
 **Status:** accepted
 
+**Note, 2026-12-21.** The benchmark was run again on Postgres 19, and the reasoning below still
+holds. The figures below are the first run's, on Postgres 18.6. With 32 buyers on one hot product,
+row locking now measures about 720 orders a second with a p99 of 67 ms and none refused.
+Serializable measures about 370 with a p99 of 670 ms, and refused 35 of 600. With each buyer on a
+different SKU, row locking measures about 5,300 a second with a p99 of 10 ms, and serializable about
+660 with a p99 of 527 ms and still more than one retry per order. One thing reads differently: on a
+hot product serializable's throughput stays low from two buyers up rather than falling as buyers are
+added, and what grows is its slowest orders and its refusals.
+
 ## Context
 
 The ledger in record 1 records an oversell faithfully, but it does nothing to stop one. Placing an
