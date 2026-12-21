@@ -1,7 +1,9 @@
 import { expect, type Page, test } from '@playwright/test';
 
+import { openWithRows, runEndless, runRefused } from './query-panel.js';
+
 /*
- * What a visitor needs to see of the controls, drawn by the design kit in the demo's palette. In
+ * What a visitor needs to see of the controls, drawn by design-kit in the demo's palette. In
  * both themes, each button's, text field's and radio's edge holds 3:1 against what it sits on and
  * against its own fill, and a button that is off is drawn in colors of its own rather than faded
  * to whatever is behind it. In the light theme, each link and control the keyboard reaches shows
@@ -58,7 +60,7 @@ const weakestEdges = (page: Page) =>
         const weakest = {};
         // A radio is drawn by the browser, with no border the page can read, so its edge is
         // measured from the picture of it below.
-        const controls = "button, input:not([type='radio']), .dk-skip, a.dk-button";
+        const controls = "button, input:not([type='radio']), textarea, .dk-skip, a.dk-button";
         for (const element of document.querySelectorAll(controls)) {
             const skip = element.classList.contains('dk-skip');
             if (skip) element.focus();
@@ -131,17 +133,21 @@ for (const theme of THEMES) {
         // are opened to be measured.
         await page.getByText('Compare another approach').click();
         await page.getByText('More to try', { exact: true }).click();
+        await openWithRows(page);
         const demo = await weakestEdges(page);
+        expect(demo).toHaveProperty(['textarea.dk-textarea']);
         const radios = await radioEdges(page);
+        await runEndless(page);
+        const running = await weakestEdges(page);
         // The store and the item are each a set of radios, one of them chosen.
         expect(Object.keys(radios).length).toBeGreaterThan(3);
         // The explainer's button to open the demo is a link drawn as a button.
         await page.goto('./about/');
         const about = await weakestEdges(page);
         expect(about).toHaveProperty(['a.dk-button']);
-        const weak = Object.entries({ ...demo, ...radios, ...about }).filter(
-            ([, edge]) => edge < 3
-        );
+        const weak = [demo, running, radios, about]
+            .flatMap((each) => Object.entries(each))
+            .filter(([, edge]) => edge < 3);
         expect(weak).toEqual([]);
     });
 
@@ -271,7 +277,11 @@ test('makes every summary and standalone link a target at least 24px tall', asyn
     ).toBeVisible({ timeout: 60_000 });
     await page.getByRole('button', { name: 'Place an order' }).click();
     await expect(page.getByText('Show the technical details')).toBeVisible();
+    await openWithRows(page);
     const demo = await heights('summary, main > p > a.dk-button');
+    await runRefused(page);
+    demo.push(...(await heights('#query summary')));
+    expect(demo.map(([label]) => label)).toContain('Show the whole error');
     await page.goto('./about/');
     const about = await heights('.dk-explainer-header a, main > p > a.dk-button');
     expect(demo.length).toBeGreaterThan(2);

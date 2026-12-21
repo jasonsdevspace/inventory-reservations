@@ -10,7 +10,7 @@ import {
 } from '../../../src/postgres/seed/demo-data.js';
 import { createStore, type Store } from '../../../src/postgres/store/store.js';
 import type { DatabaseFiles } from './files.js';
-import { createPglitePool, type Watch } from './pglite-pool.js';
+import { archiveOf, createPglitePool, type Watch } from './pglite-pool.js';
 import { createQueryLog, type QueryLog } from './query-log.js';
 
 /** The role the service connects as, created by the project's own roles.sql. */
@@ -34,6 +34,10 @@ export interface DemoDatabase {
     readonly watched: (watch: Watch) => WatchedDatabase;
     /** What the page has sent, which outlives this database. */
     readonly log: QueryLog;
+    /** The files it started from, kept for the visit, since a copy of it starts from them too. */
+    readonly files: DatabaseFiles | undefined;
+    /** The store as it stands, saved in memory, for a copy to open. */
+    readonly archive: () => Promise<Blob>;
     readonly postgresVersion: string;
 }
 
@@ -103,6 +107,8 @@ export const bootDemoDatabase = async (
             };
         },
         log,
+        files,
+        archive: () => archiveOf(db),
         postgresVersion: rows[0]?.server_version ?? 'unknown',
     };
 };

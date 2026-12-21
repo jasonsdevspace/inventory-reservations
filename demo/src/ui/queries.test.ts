@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { LoggedStatement } from '../db/query-log.js';
-import { answerOf, faultOf, fullLines, mainOf, shortLines } from './queries.js';
+import { answerOf, endedIn, faultOf, fullLines, mainOf, shortLines } from './queries.js';
 
 /*
  * How "Show every query" reads. A statement that failed always says so, whoever raised the error,
@@ -17,6 +17,16 @@ const statement = (text: string, rest: Partial<LoggedStatement> = {}): LoggedSta
 
 const refused = Object.assign(new Error('permission denied for table reservations'), {
     code: '42501',
+});
+
+describe('how long a press took', () => {
+    it.each([
+        ['an answer', undefined, 'Postgres answered in 2.5 ms.'],
+        ["Postgres's own error", refused, 'Postgres answered in 2.5 ms.'],
+        ["an error of the page's own", new Error('It was stopped.'), 'It ended in 2.5 ms.'],
+    ])('says whose ending %s was', (_, error, says) => {
+        expect(endedIn([statement('begin'), statement('select 1', { error })])).toBe(says);
+    });
 });
 
 describe('what a statement got back', () => {

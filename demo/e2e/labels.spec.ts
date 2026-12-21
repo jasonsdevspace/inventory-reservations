@@ -44,8 +44,9 @@ for (const { document, text } of [
     test(`shows every label ${document} quotes`, async ({ page }) => {
         const quoted = quotedIn(text);
         expect(quoted.length).toBeGreaterThan(0);
-        await page.goto('.');
-        await expect(page.getByRole('region', { name: 'The last item' })).toBeVisible({
+        // "Write your own query" draws its controls once it is opened, as a link to it opens it.
+        await page.goto('./#query');
+        await expect(page.getByRole('button', { name: 'Run it' })).toBeVisible({
             timeout: 60_000,
         });
         const labels = await labelsOn(page);

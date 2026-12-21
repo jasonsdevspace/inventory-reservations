@@ -38,6 +38,10 @@ import { pagePolicy } from './src/page-policy.js';
  * chunk as it is, and the Lighthouse audit in CI holds the page's script to
  * 250 KB gzipped.
  *
+ * A visitor's own query runs in a worker, built as a module with a PGlite of its own, which loads on
+ * the first run and never with the page. A worker's build has its own log, so the same check on
+ * warnings is given to it.
+ *
  * The design kit's plugin puts its pre-paint theme script into each page, and page-policy.ts
  * names it in the page's policy by the hash the kit gives for it. The build aims at the kit's
  * browser floor, for the script and the sheets alike, so the minifier leaves each light-dark() in
@@ -66,5 +70,6 @@ export default defineConfig({
             },
         },
     },
+    worker: { format: 'es', rolldownOptions: { onLog: failOnWarning } },
     test: { environment: 'node', include: ['src/**/*.test.ts'] },
 });

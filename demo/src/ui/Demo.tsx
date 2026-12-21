@@ -35,6 +35,7 @@ import type { DemoDatabase } from '../db/boot.js';
 import { Ledger } from './Ledger.js';
 import { oneAtATime } from './one-at-a-time.js';
 import { QueriesPanel } from './QueriesPanel.js';
+import { QuerySection } from './QuerySection.js';
 import { RulesPanel } from './RulesPanel.js';
 
 const strict: OversellPolicy = { kind: 'strict' };
@@ -305,6 +306,10 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
         invalid: (failures) => setQuantityError(failures[0]?.words),
     });
     const [busy, setBusy] = useState(false);
+    // How many times the store's data has changed, so the copy a visitor's own query runs in can say
+    // when it has fallen behind.
+    const [changes, setChanges] = useState(0);
+    const changed = () => setChanges((count) => count + 1);
     const counter = useRef({ order: 0, cart: 0 });
     const rowList = useRef<HTMLUListElement>(null);
     // The order each paid cart became, so focus can follow the cart to its order's row.
@@ -367,6 +372,13 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                 },
                 (watch) => work(demo.watched(watch).store)
             );
+            if (
+                outcome.kind === 'applied' &&
+                outcome.result.ok &&
+                outcome.result.entries.length > 0
+            ) {
+                changed();
+            }
             report(describe(press, outcome));
         } catch (error) {
             report({ tone: 'failed', text: press.failed, detail: String(error) });
@@ -842,7 +854,15 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                 })}
             />
 
-            <RulesPanel demo={demo} merchantId={merchantId} onChange={refresh} />
+            <RulesPanel
+                demo={demo}
+                merchantId={merchantId}
+                onChange={() => {
+                    changed();
+                    return refresh();
+                }}
+            />
+            <QuerySection demo={demo} merchantId={merchantId} changes={changes} />
             <QueriesPanel log={demo.log} />
         </section>
     );

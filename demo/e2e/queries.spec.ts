@@ -1,35 +1,13 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
+import { messages, recordMessages } from './messages.js';
+
 /*
  * "Show every query", in the built page with Postgres running in it. Each press sends its own
  * statements to that database, and the log shows what went and what came back, without a word of it
  * reaching a live region.
  */
-
-/**
- * Records each message a screen reader would read as it arrives: the words of every element added
- * inside a live region, one message for each, so the same words added twice are two messages.
- */
-const recordMessages = (page: Page) =>
-    page.addInitScript(`
-        const messages = [];
-        const live =
-            '[aria-live]:not([aria-live="off"]), [role="status"], [role="alert"], [role="log"]';
-        new MutationObserver((records) => {
-            for (const record of records) {
-                const region = record.target.closest?.(live);
-                if (!region) continue;
-                for (const node of record.addedNodes) {
-                    const words = (node.textContent ?? '').replace(/\\s+/g, ' ').trim();
-                    if (words !== '') messages.push(words);
-                }
-            }
-        }).observe(document, { childList: true, subtree: true });
-        window.messages = messages;
-    `);
-
-const messages = (page: Page) => page.evaluate<string[]>('window.messages');
 
 /** The page once Postgres has started and the first item has been read. */
 const visit = async (page: Page, path = '.') => {

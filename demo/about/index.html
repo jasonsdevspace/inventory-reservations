@@ -218,19 +218,28 @@
                 <p>
                     That is why your browser's Network tab, the developer tool that lists what a
                     page sends and receives, stays quiet while you place orders. It shows the files
-                    the demo opened with. It can also show the visit counts going to Plausible,
-                    links you follow out of the site included. It never shows a query, because no
-                    query goes over the network.
+                    the demo opened with, and a little more code if you use "Write your own query".
+                    It can also show the visit counts going to Plausible, links you follow out of
+                    the site included. It never shows a query, because no query goes over the
+                    network.
                 </p>
                 <p>
-                    To see the queries, open "Show every query" in the demo, after "Try to break
-                    it". For each press it shows the answer the page gave, then the main queries and
-                    what came back. One step further it shows every query the press sent, which
+                    To see the queries, open "Show every query" in the demo, after "Write your own
+                    query". For each press it shows the answer the page gave, then the main queries
+                    and what came back. One step further it shows every query the press sent, which
                     login they ran as and how long the answers took. It leaves out the queries that
-                    set the database up, and it drops the oldest presses once it is full. The race
-                    is not in it, because the race sends nothing to the database. It walks through
-                    its steps one at a time, and uses the store's own code to decide each order.
+                    set up the database and those that ready the copy your own query runs in, and it
+                    drops the oldest presses once it is full. The race is not in it, because the
+                    race sends nothing to the database. It walks through its steps one at a time,
+                    and uses the store's own code to decide each order.
                     <a href="../#live">Place an order, then open "Show every query".</a>
+                </p>
+                <p>
+                    You can also ask the database something yourself. Under "Write your own query",
+                    press "Run it" to run the query already there, or open "More queries to try" and
+                    choose another first. It runs in a copy of the store, so nothing you change
+                    there reaches the store you order from.
+                    <a href="../#query">Write a query of your own.</a>
                 </p>
             </section>
 

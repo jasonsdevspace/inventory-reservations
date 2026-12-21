@@ -56,6 +56,9 @@ the right place.
 - **[The mistake nobody noticed](https://jasonsdevspace.com/inventory-reservations/#rules).** Under
   "Try to break it", find "Catch a bad entry nobody noticed" and press "Write a bad entry", then "Run
   the daily check", then "Fix it with a correcting entry".
+- **[A query of your own](https://jasonsdevspace.com/inventory-reservations/#query).** Under "Write
+  your own query", open "More queries to try" and press "Delete the history", then press "Run it"
+  and read the database's refusal. It runs in a copy, so the store is untouched.
 
 The rest of this page is for engineers and uses the service's own words. What the demo calls a store
 is a merchant here, a cart is a checkout hold, a receipt is an idempotency key, and the daily check
@@ -149,6 +152,9 @@ Each record names the option it rejected and what the choice costs.
 9. [The demo is drawn from the design kit, in its own palette](docs/decisions/0009-the-demo-is-drawn-from-the-design-kit.md).
    A release pinned from npm, drawn in the demo's own colors, at the cost of about 3 KB of script
    and 11 KB of style, gzipped.
+10. [A visitor's query runs in a copy the page can end](docs/decisions/0010-a-visitors-query-runs-in-a-copy-the-page-can-end.md).
+    A second database in a worker, since nothing else stops a statement in a browser, at the cost of
+    a second database's memory and of changes that never show in the store above.
 
 <details>
 <summary>Where a stale answer is acceptable, and where it is not</summary>

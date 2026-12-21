@@ -26,3 +26,6 @@ design.
 9. [The demo is drawn from the design kit, in its own palette](0009-the-demo-is-drawn-from-the-design-kit.md):
    design-kit pinned from npm, its theme script named in the policy by its hash, the demo's colors
    on design-kit's roles, and what stayed the demo's own.
+10. [A visitor's query runs in a copy the page can end](0010-a-visitors-query-runs-in-a-copy-the-page-can-end.md):
+    a typed statement kept from the live store by a database of its own, in a worker that takes the
+    page's policy and is ended when time runs out.

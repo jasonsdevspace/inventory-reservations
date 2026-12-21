@@ -70,7 +70,7 @@ export const replyOf = (error: unknown): Reply | undefined => {
 };
 
 /** Postgres's message as a sentence, since its messages end without a stop. */
-const sentence = (message: string) => (/[.!?]$/.test(message) ? message : `${message}.`);
+export const sentence = (message: string) => (/[.!?]$/.test(message) ? message : `${message}.`);
 
 /** What an error that did not come from Postgres says. */
 export const messageOf = (error: unknown) =>
