@@ -75,6 +75,10 @@ const needsOf = (body: string): string[] => {
     return `${own?.[1] ?? ''} ${own?.[2] ?? ''}`.match(/[A-Za-z_][\w-]*/g) ?? [];
 };
 
+/** A job's first step, read from its `steps:` on, so a list above them is not taken for one. */
+const firstStepOf = (body: string) =>
+    stepsOf(body.slice(Math.max(0, body.search(/^ {8}steps:/m))))[0]?.text ?? '';
+
 /**
  * Whether a job builds the demo: a build command in a step that runs in demo/, by its own folder or
  * the job's, or that names the folder. The service's own build runs at the top and is not one.
@@ -286,6 +290,20 @@ describe('the workflows', () => {
         if (!step) throw new Error('expected a step');
         expect(installsBrowser(step)).toBe(true);
         expect(step.text).not.toMatch(/--with-deps/);
+        // A list above a job's steps, such as its needs, is not a step.
+        const [listed] = jobsOf(
+            [
+                'jobs:',
+                '    a:',
+                '        needs:',
+                '            - b',
+                '            - c',
+                '        steps:',
+                '            - run: echo first',
+            ].join('\n')
+        );
+        expect(needsOf(listed?.body ?? '')).toEqual(['b', 'c']);
+        expect(firstStepOf(listed?.body ?? '').trim()).toBe('- run: echo first');
         // A time limit given to an action's input is not the step's own.
         expect(hasOwnTimeLimit(step)).toBe(false);
         const [quoted] = stepsOf("    - run: npx playwright install\n      timeout-minutes: '3'");
@@ -559,9 +577,16 @@ describe("the demo's deploy and the image's publish", () => {
     /** Names in one order, so two lists can be compared whatever order each is written in. */
     const sorted = (names: readonly (string | undefined)[]) =>
         names.map((name) => name ?? '').sort((a, b) => a.localeCompare(b));
-    /** The job that builds the demo, every job that reads its build, and the one that answers. */
+    /**
+     * The job that builds the demo, the one that keeps its build for the deploy, every other job
+     * that reads the build, which are the ones that test it, and the one that answers for them.
+     */
     const builder = jobs.find(({ body }) => stepsOf(body).some(({ text }) => keepsBuild(text)));
-    const readers = jobs.filter(({ body }) => stepsOf(body).some(({ text }) => fetchesBuild(text)));
+    const PAGES = /uses: actions\/upload-pages-artifact@[0-9a-f]{40}\b/;
+    const keepers = jobs.filter(({ body }) => PAGES.test(body));
+    const readers = jobs.filter(
+        ({ body }) => !PAGES.test(body) && stepsOf(body).some(({ text }) => fetchesBuild(text))
+    );
     const last = jobs.find(({ name }) => name === 'Browser tests');
     const deployJobs = jobsOf(workflows.get('.github/workflows/deploy.yml') ?? '');
     /** A job of the deploy workflow, by its id. */
@@ -578,42 +603,47 @@ describe("the demo's deploy and the image's publish", () => {
         ['publish', /^ {8}needs: \[checks, attest\]\s*$/m],
     ];
 
-    it('keeps the checked build as the Pages artifact, last in the one job that builds the demo, and deploys only that', () => {
+    it('builds the demo in one job, and tests and deploys that one build', () => {
         const builders = [...workflows].flatMap(([path, text]) =>
             jobsOf(text)
                 .filter(buildsDemo)
                 .map(({ id }) => `${path} ${id}`)
         );
         expect(builders).toEqual([`.github/workflows/ci.yml ${builder?.id ?? ''}`]);
-        const deploy = deployJobs.find(({ id }) => id === 'deploy')?.body ?? '';
-        const steps = stepsOf(builder?.body ?? '').map(({ text }) => text);
-        const pages = /uses: actions\/upload-pages-artifact@[0-9a-f]{40}\b/;
-        // The Pages deploy can look for an artifact its own job has only just finished before it
-        // is listed, so the artifact is made in the job that built the demo, and the deploy job
-        // run again alone finds the one it kept. It is made last, and nowhere else, since a build
-        // job that failed after it would leave one behind, and the deploy refuses a run with two.
-        expect(stepsOf(ci).filter(({ text }) => pages.test(text)).length).toBe(1);
-        const keep = steps.at(-1);
-        expect(keep).toMatch(pages);
-        expect(keep).toMatch(/^\s+path: demo\/dist\s*$/m);
-        expect(keep).toMatch(
-            /^\s+if: github\.ref == 'refs\/heads\/main' && github\.event_name != 'pull_request'\s*$/m
-        );
-        expect(keep).toMatch(/^\s+retention-days: 7\s*$/m);
-        // What the browser tests and the audit read is the same folder, kept as long.
-        const build = steps.find(keepsBuild);
+        const build = stepsOf(builder?.body ?? '').find(({ text }) => keepsBuild(text))?.text;
         expect(build).toMatch(/^\s+path: demo\/dist\s*$/m);
         expect(build).toMatch(/^\s+if-no-files-found: error\s*$/m);
         expect(build).toMatch(/^\s+retention-days: 7\s*$/m);
-        for (const { id, body } of readers)
+        // What is tested and what is kept for the deploy are both the one build.
+        for (const { id, body } of [...readers, ...keepers])
             expect(stepsOf(body).find(({ text }) => fetchesBuild(text))?.text, id).toMatch(
                 /^\s+path: demo\/dist\s*$/m
             );
+    });
+
+    it('keeps the build as the Pages artifact only once it has passed its tests, and deploys only that', () => {
+        const deploy = deployJob('deploy');
+        // The Pages deploy can look for an artifact its own job has only just finished before it
+        // is listed, so the artifact is made in a job of its own, and the deploy job run again
+        // alone finds the one it kept. The deploy refuses a run that holds two, so one step alone
+        // makes it, once the build and every job that tests it have passed, and a run started again
+        // after a failed test holds one.
+        expect(stepsOf(ci).filter(({ text }) => PAGES.test(text)).length).toBe(1);
+        const [pages] = keepers;
+        expect(sorted(needsOf(pages?.body ?? ''))).toEqual(
+            sorted([builder, ...readers].map((job) => job?.id))
+        );
+        // With no status function in it, the condition also waits for each of those to succeed.
+        expect(conditionOf(pages?.body ?? '')).toBe(
+            "github.ref == 'refs/heads/main' && github.event_name != 'pull_request'"
+        );
+        const keep = stepsOf(pages?.body ?? '').find(({ text }) => PAGES.test(text))?.text;
+        expect(keep).toMatch(/^\s+path: demo\/dist\s*$/m);
+        expect(keep).toMatch(/^\s+retention-days: 7\s*$/m);
+        expect(keep).not.toMatch(/^\s+(?:- )?if:/m);
         // The checks the deploy needs are CI's, the demo's jobs among them.
         expect(deploy).toMatch(/^ {8}needs: \[checks, head\]\s*$/m);
-        expect(deployJobs.find(({ id }) => id === 'checks')?.body ?? '').toMatch(
-            /^ {8}uses: \.\/\.github\/workflows\/ci\.yml\s*$/m
-        );
+        expect(deployJob('checks')).toMatch(/^ {8}uses: \.\/\.github\/workflows\/ci\.yml\s*$/m);
         expect(deploy).toMatch(/uses: actions\/deploy-pages@[0-9a-f]{40}\b/);
         expect(deploy).not.toMatch(
             /uses: actions\/(?:download-artifact|upload-artifact|upload-pages-artifact)@/
@@ -643,7 +673,7 @@ describe("the demo's deploy and the image's publish", () => {
         expect(halves).toMatch(/^ {12}fail-fast: false\s*$/m);
     });
 
-    it('answers for the build and every job that reads it in one last job, which always runs', () => {
+    it('answers for the build and every job that tests it in one last job, which always runs', () => {
         expect(builder).toBeDefined();
         expect(readers.length).toBeGreaterThan(0);
         expect(last?.name).toBe('Browser tests');
@@ -657,7 +687,7 @@ describe("the demo's deploy and the image's publish", () => {
     });
 
     it("lets no failure through in the demo's jobs", () => {
-        const passing = [builder, ...readers, last]
+        const passing = [builder, ...readers, ...keepers, last]
             .filter((job) => /\bcontinue-on-error\b/.test(job?.body ?? 'continue-on-error'))
             .map((job) => job?.id);
         expect(passing).toEqual([]);
@@ -674,6 +704,30 @@ describe("the demo's deploy and the image's publish", () => {
             ).toEqual([[12, '/inventory-reservations/']]);
     });
 
+    it('answers for the image and every job that scans in one last job, and leaves the scans free to be canceled', () => {
+        const scans = jobs.filter(({ body }) => /uses: aquasecurity\/trivy-action@/.test(body));
+        const image = jobs.find(({ body }) => /uses: docker\/build-push-action@/.test(body));
+        const answer = jobs.find(({ name }) => name === 'Scan the dependencies and the image');
+        expect(scans.length).toBeGreaterThan(0);
+        expect(image).toBeDefined();
+        expect(sorted(needsOf(answer?.body ?? ''))).toEqual(
+            sorted([image, ...scans].map((job) => job?.id))
+        );
+        expect(answer?.body).toMatch(/^ {8}permissions: \{\}\s*$/m);
+        expect(answer?.body).not.toMatch(/\buses:/);
+        // A job that always runs is not stopped when its run is canceled, and a newer push waits
+        // for it, so only the two short jobs that answer for the others carry the condition.
+        expect(
+            sorted(
+                jobs
+                    .filter(({ body }) =>
+                        /\b(?:always|cancelled|failure)\(/.test(conditionOf(body) ?? '')
+                    )
+                    .map(({ name }) => name)
+            )
+        ).toEqual(['Browser tests', 'Scan the dependencies and the image']);
+    });
+
     it('lets no required check pass by being skipped', () => {
         // The names the ruleset on main requires. A job that calls a shared workflow is reported by
         // its own name and then the called job's.
@@ -682,6 +736,11 @@ describe("the demo's deploy and the image's publish", () => {
             'Browser tests',
             'Scan the dependencies and the image',
             'PR message / PR title and body',
+        ];
+        // The script such a check runs: the results, then a failure unless each is a success.
+        const REFUSAL = [
+            `jq -r 'to_entries[] | "\\(.key): \\(.value.result)"' <<< "$NEEDS"`,
+            `jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$NEEDS"`,
         ];
         const all = [...workflows.values()].flatMap(jobsOf);
         for (const check of required) {
@@ -700,12 +759,12 @@ describe("the demo's deploy and the image's publish", () => {
             // GitHub skips a job whose needs failed, and counts a skipped required check as passed.
             // So it always runs, and its first step refuses any need that did not succeed.
             expect(conditionOf(body), check).toBe('always()');
-            const first = stepsOf(body)[0]?.text ?? '';
+            const first = firstStepOf(body);
             expect(first, check).not.toMatch(/^\s*(?:- )?if:/m);
             expect(first, check).toMatch(/^\s+NEEDS: \$\{\{ toJSON\(needs\) \}\}\s*$/m);
-            expect(runsIn(first)[0]?.split('\n').at(-1)?.trim(), check).toBe(
-                `jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$NEEDS"`
-            );
+            // The whole script, so nothing above its last line can end it early with a pass.
+            const script = runsIn(first).map((run) => run.split('\n').map((line) => line.trim()));
+            expect(script, check).toEqual([REFUSAL]);
         }
     });
 

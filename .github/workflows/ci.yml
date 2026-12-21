@@ -159,28 +159,16 @@ jobs:
             - name: Type-check and build
               run: npm run build
 
-            # The browser tests and the audit read the build from here. Kept a week, so a job that
-            # failed can be run again alone, and written afresh when this job is run again.
-            - name: Keep the build for the browser tests and the audit
+            # The browser tests, the audit and the Pages artifact below all take the build from
+            # here. Kept a week, so a job that failed can be run again alone, and written afresh
+            # when this job is run again.
+            - name: Keep the build
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: demo-build
                   path: demo/dist
                   if-no-files-found: error
                   overwrite: true
-                  retention-days: 7
-
-            # The same folder is what the deploy workflow publishes, once every job here has
-            # passed, so what was checked is what ships. It is kept as the Pages artifact here
-            # rather than in the deploy job, since the Pages deploy can look for an artifact its own
-            # job has only just finished before it is listed. Kept a week, so the deploy job can be
-            # run again alone after a failure. It is the last step, so a build job that fails never
-            # leaves one behind, since the Pages deploy refuses a run that holds two.
-            - name: Keep the build for the deploy
-              if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-              uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
-              with:
-                  path: demo/dist
                   retention-days: 7
 
     # The build, visited in a real browser with an axe audit of each page, on a desktop and on a
@@ -329,10 +317,37 @@ jobs:
                   path: demo/lighthouse-report
                   retention-days: 7
 
-    # The required check for all of the demo's jobs. GitHub skips a job whose needs failed and
-    # counts a skipped required check as passed, so this one always runs, in a canceled run too, and
-    # passes only when every job it needs succeeded. A need that was skipped or canceled is not a
-    # success.
+    # The build the browser tests and the audit ran against, kept as the Pages artifact the deploy
+    # workflow publishes, so what was tested is what ships. It is kept only once all of them have
+    # passed, so a run started again after a failed test holds one artifact, since the Pages deploy
+    # refuses a run that holds two. It is kept here rather than in the deploy job, since the Pages
+    # deploy can look for an artifact its own job has only just finished before it is listed. Kept a
+    # week, so the deploy job can be run again alone after a failure. The required check below
+    # leaves this job out, since a pull request skips it, and a failure here still stops the deploy,
+    # which needs this whole workflow to succeed.
+    pages:
+        name: Keep the build for the deploy
+        needs: [demo, browsers, lighthouse]
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        runs-on: ubuntu-26.04
+        timeout-minutes: 5
+        steps:
+            - name: Fetch the build
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  name: demo-build
+                  path: demo/dist
+
+            - name: Keep the build as the Pages artifact
+              uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+              with:
+                  path: demo/dist
+                  retention-days: 7
+
+    # The required check for the demo's build, browser tests and audit. GitHub skips a job whose
+    # needs failed and counts a skipped required check as passed, so this one always runs, in a
+    # canceled run too, and passes only when every job it needs succeeded. A need that was skipped
+    # or canceled is not a success.
     browser-tests:
         name: Browser tests
         needs: [demo, browsers, lighthouse]
@@ -451,25 +466,16 @@ jobs:
     # The scans, in a job that can only read packages, so no third-party action runs where the
     # registry can be written. On main it reads the image the job above pushed, by digest, so what
     # the deploy workflow's publish job tags is what was scanned. On a pull request it reads the
-    # file the job above wrote. It is a required check, and GitHub counts one that is skipped as
-    # passed, so it always runs, and its first step fails unless the image was built.
+    # file the job above wrote.
     scan:
-        name: Scan the dependencies and the image
+        name: Run the dependency and image scans
         needs: image
-        if: always()
         runs-on: ubuntu-26.04
         timeout-minutes: 20
         permissions:
             contents: read
             packages: read
         steps:
-            - name: Check that the image was built
-              env:
-                  NEEDS: ${{ toJSON(needs) }}
-              run: |
-                  jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
-                  jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$NEEDS"
-
             - name: Checkout
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
@@ -603,3 +609,22 @@ jobs:
                   name: sbom
                   path: sbom.cdx.json
                   retention-days: 30
+
+    # The required check for the image and its scans. A failed image build skips the scans, and
+    # GitHub counts a skipped required check as passed, so this one always runs and passes only when
+    # both jobs succeeded. The scans are a job of their own without that condition, so a canceled
+    # run stops them and a newer push does not wait for them.
+    image-scan:
+        name: Scan the dependencies and the image
+        needs: [image, scan]
+        if: always()
+        permissions: {}
+        runs-on: ubuntu-26.04
+        timeout-minutes: 5
+        steps:
+            - name: Check that every job succeeded
+              env:
+                  NEEDS: ${{ toJSON(needs) }}
+              run: |
+                  jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+                  jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$NEEDS"
