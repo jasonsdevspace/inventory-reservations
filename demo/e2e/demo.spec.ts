@@ -128,6 +128,8 @@ test('walks the race to its end: sold twice without protection, sold once with i
     // counts.
     const drawn = (words: string) => race.getByText(words).filter({ visible: true });
     await expect(drawn('Order placed')).toHaveCount(2);
+    const ledger = race.getByRole('listitem').filter({ visible: true });
+    await expect(ledger).toHaveText(['Shopper A, -1', 'Shopper B, -1']);
     await expect(race.getByRole('status')).toHaveText(
         'Error: Sold twice. The store took 2 orders for 1 item, so its stock now stands at -1. One shopper was promised an item that does not exist.'
     );
@@ -136,6 +138,7 @@ test('walks the race to its end: sold twice without protection, sold once with i
     await expect(race.getByText(/^Step 1 of \d+, shopper A$/)).toBeVisible();
     await stepToTheEnd(page);
     await expect(drawn('Order placed')).toHaveCount(1);
+    await expect(ledger).toHaveText(['Shopper A, -1']);
     await expect(drawn('Told it is gone')).toHaveCount(1);
     await expect(race.getByRole('status')).toHaveText(
         'Success: Sold once. One shopper got the item, and the other was told it is gone.'
@@ -282,7 +285,9 @@ test('reads the last step, then "Start over", then the result, and reads it agai
     expect(second.filter(({ words }) => /Sold twice/.test(words))).toHaveLength(1);
 });
 
-test('keeps the database steps behind their disclosure until it is opened', async ({ page }) => {
+test('keeps the database steps behind their disclosure, then follows the current step', async ({
+    page,
+}) => {
     await visit(page);
     const race = page.getByRole('region', { name: 'Two shoppers, one item' });
     const sql = race.getByRole('region', { name: 'Database steps' });
@@ -291,9 +296,14 @@ test('keeps the database steps behind their disclosure until it is opened', asyn
     await race.getByText('Show the database steps').click();
     await expect(sql).toBeVisible();
     await expect(sql).toContainText("select physical from stock where sku = 'LAST-ONE';");
-    // It stays open as the race steps on.
-    await race.getByRole('button', { name: 'Next step' }).click();
+    // It stays open as the race steps on, with what each shopper's order sends in its turn.
+    const next = race.getByRole('button', { name: 'Next step' });
+    await next.click();
     await expect(sql).toBeVisible();
+    for (const order of ['order-A', 'order-B']) {
+        await next.click();
+        await expect(sql).toContainText(`values ('LAST-ONE', '${order}', -1, 'order_placed');`);
+    }
 });
 
 test('compares another approach, whose choice always shows the protection that runs', async ({
@@ -455,6 +465,87 @@ test('places an order when Enter is pressed in the quantity', async ({ page }) =
         live.getByRole('list', { name: 'Answers' }).getByText('Order 1 went through')
     ).toBeVisible();
 });
+
+test('takes the quantity typed after the field is cleared by keyboard, and says how many are left', async ({
+    page,
+}) => {
+    await visit(page);
+    const live = await ready(page);
+    await live
+        .getByRole('radiogroup', { name: 'Choose an item' })
+        .getByRole('radio', { name: /^An item in stock/ })
+        .check();
+    const quantity = live.getByRole('spinbutton', { name: 'Quantity' });
+    await quantity.press('End');
+    await quantity.press('Backspace');
+    await page.keyboard.type('3');
+    await expect(quantity).toHaveValue('3');
+
+    const place = live.getByRole('button', { name: 'Place an order' });
+    const answers = live.getByRole('list', { name: 'Answers' }).getByRole('listitem');
+    await place.click();
+    await expect(answers.first()).toContainText('Order 1 went through, with 3 set aside for it.');
+    await expect(live.getByText('Order 1 has 3 set aside')).toBeVisible();
+    await expect(place).not.toHaveAttribute('aria-disabled', 'true');
+    await place.click();
+    await expect(answers.first()).toContainText(
+        'Order 2 was refused. Only 2 are left, and it asked for 3.'
+    );
+});
+
+for (const { typed, button, then } of [
+    { typed: '', button: 'Place an order', then: 'Order 1 went through, with 2 set aside for it.' },
+    {
+        typed: '0',
+        button: 'Place an order',
+        then: 'Order 1 went through, with 2 set aside for it.',
+    },
+    {
+        typed: '51',
+        button: 'Place an order',
+        then: 'Order 1 went through, with 2 set aside for it.',
+    },
+    {
+        typed: '',
+        button: 'Hold it in a cart',
+        then: 'Cart 1 holds 2 for a minute while the shopper pays.',
+    },
+]) {
+    const quantityIs = typed === '' ? 'empty' : typed;
+    test(`sends nothing from "${button}" while the quantity is ${quantityIs}, and says what it needs`, async ({
+        page,
+    }) => {
+        await recordMessages(page);
+        await visit(page);
+        const live = await ready(page);
+        await live
+            .getByRole('radiogroup', { name: 'Choose an item' })
+            .getByRole('radio', { name: /^A well-stocked item/ })
+            .check();
+        await live.getByText('More to try', { exact: true }).click();
+        const quantity = live.getByRole('spinbutton', { name: 'Quantity' });
+        const press = live.getByRole('button', { name: button });
+        await quantity.fill(typed);
+        await press.click();
+
+        // Said once, drawn in the field and read with it, with focus there to put it right.
+        const needs = 'Error: Enter a whole number from 1 to 50.';
+        await expect.poll(() => messages(page)).toEqual([`Quantity: ${needs}`]);
+        await expect(quantity).toBeFocused();
+        await expect(quantity).toHaveAttribute('aria-invalid', 'true');
+        await expect(quantity).toHaveAccessibleDescription(needs);
+        await expect(live.getByText('Enter a whole number from 1 to 50.')).toBeVisible();
+        await expect(live.getByRole('list', { name: 'Answers' })).toHaveCount(0);
+
+        // The number put right goes through as the first order or cart, and the error goes.
+        await quantity.fill('2');
+        await press.click();
+        const answers = live.getByRole('list', { name: 'Answers' }).getByRole('listitem');
+        await expect(answers).toHaveCount(1);
+        await expect(answers).toContainText(then);
+        await expect(quantity).toHaveAccessibleDescription('');
+    });
+}
 
 test('shows "Start here" only while the last item is chosen, the only item it is true for', async ({
     page,
@@ -670,6 +761,77 @@ test('sends a retry to the store that took the order, not the one chosen since',
     await store('Acme Supply Co').check();
     await item(/^An item in stock/).check();
     await expect(item(/^An item in stock\s*,\s*4 available of 5/)).toBeChecked();
+});
+
+for (const { action, said, onHand } of [
+    { action: 'Ship 1', said: 'Shipped 1 from Order 1.', onHand: 4 },
+    { action: 'Cancel 1', said: 'Canceled 1 from Order 1, so it is back on sale.', onHand: 5 },
+]) {
+    test(`says what "${action}" did, with the stock to match`, async ({ page }) => {
+        await visit(page);
+        const live = await ready(page);
+        const item = (name: RegExp) =>
+            live.getByRole('radiogroup', { name: 'Choose an item' }).getByRole('radio', { name });
+        await item(/^An item in stock/).check();
+        await live.getByRole('button', { name: 'Place an order' }).click();
+        await expect(item(/^An item in stock\s*,\s*4 available of 5/)).toBeVisible();
+
+        await live.getByRole('button', { name: `${action} from Order 1` }).click();
+        await expect(
+            live.getByRole('list', { name: 'Answers' }).getByRole('listitem').first()
+        ).toContainText(said);
+        await expect(
+            item(new RegExp(`^An item in stock\\s*,\\s*${onHand} available of ${onHand},`))
+        ).toBeVisible();
+    });
+}
+
+test("puts a cart's item back on sale when its minute runs out", async ({ page }) => {
+    await page.clock.install();
+    await visit(page);
+    const live = await ready(page);
+    const item = (name: RegExp) =>
+        live.getByRole('radiogroup', { name: 'Choose an item' }).getByRole('radio', { name });
+    await item(/^An item in stock/).check();
+    await live.getByText('More to try', { exact: true }).click();
+    await live.getByRole('button', { name: 'Hold it in a cart' }).click();
+    const cart = live.getByRole('list', { name: 'Open orders and carts' }).getByRole('listitem');
+    await expect(cart).toContainText(/\d+ seconds left to pay/);
+    await expect(item(/^An item in stock\s*,\s*4 available of 5/)).toBeVisible();
+
+    await page.clock.fastForward(61_000);
+    await expect(cart).toContainText('Time ran out, so it is back on sale');
+    await expect(item(/^An item in stock\s*,\s*5 available of 5/)).toBeVisible();
+
+    // It is on sale before anyone records it, and paying for the cart now is refused.
+    await cart.getByRole('button', { name: 'Pay for Cart 1' }).click();
+    await expect(
+        live.getByRole('list', { name: 'Answers' }).getByRole('listitem').first()
+    ).toContainText('Cart 1 ran out of time, but 5 are still for sale. Place an order instead.');
+});
+
+test('leaves a visitor who scrolls away where they are when the store arrives', async ({
+    page,
+}) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route('**/pglite-*.wasm', async (route) => {
+        await held;
+        await route.continue();
+    });
+    // A link to the store lands on its loading card, and would bring the page back to the store
+    // once it arrives.
+    await page.goto('./#live');
+    await expect(page.getByText(/^Starting the demo's database/)).toBeInViewport();
+    await page.mouse.move(200, 300);
+    await page.mouse.wheel(0, -10_000);
+    const top = page.getByRole('heading', { level: 1 });
+    await expect(top).toBeInViewport();
+
+    release();
+    const live = await ready(page);
+    await expect(top).toBeInViewport();
+    await expect(live).not.toBeFocused();
 });
 
 // Paying for a cart turns it into an order, so focus goes to that order's row, wherever the list

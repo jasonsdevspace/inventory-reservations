@@ -2,6 +2,12 @@
 
 **Status:** accepted
 
+**Note, 2026-12-20.** Two things below have changed. The answers in the live store and under "Try to
+break it" are now said on the page's status line, design-kit's `StatusProvider`, and the callouts
+that show them are not live, so the browser tests hold what the status line says and that a card has
+no live region of its own. The race's verdict is still a live callout. And one button, "How it
+works", follows the page's lead in place of the pills.
+
 ## Context
 
 The demo kept its own copies of what the portfolio's design kit, `@jasonsdevspace/design-kit`, now

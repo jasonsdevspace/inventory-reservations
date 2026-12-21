@@ -52,10 +52,13 @@ the right place.
 - **[One store seeing another's stock](https://jasonsdevspace.com/inventory-reservations/#rules).**
   Under "Try to break it", press "Read stock without naming a store" under "Peek at every store's
   stock".
-- **[The mistake nobody noticed](https://jasonsdevspace.com/inventory-reservations/#rules).** Press
-  "Write a bad entry", then "Run the daily check", then "Fix it with a correcting entry".
+- **[The mistake nobody noticed](https://jasonsdevspace.com/inventory-reservations/#rules).** Under
+  "Try to break it", find "Catch a bad entry nobody noticed" and press "Write a bad entry", then "Run
+  the daily check", then "Fix it with a correcting entry".
 
-The rest of this page is for engineers.
+The rest of this page is for engineers and uses the service's own words. What the demo calls a store
+is a merchant here, a cart is a checkout hold, a receipt is an idempotency key, and the daily check
+is reconciliation.
 
 ## The design, in short
 
@@ -126,7 +129,7 @@ Each record names the option it rejected and what the choice costs.
    Orders for one product wait in line, which caps that product's throughput, rather than retrying,
    which the benchmark showed costing far more, even when every buyer ordered a different product.
 3. [Idempotency keys](docs/decisions/0003-idempotency-keys.md). Claimed in the same transaction as
-   the work, and kept long enough to outlast every caller's retries.
+   the work, and kept for 24 hours by default, a time to raise where a caller retries for longer.
 4. [Checkout holds, and how they expire](docs/decisions/0004-checkout-holds-and-expiry.md). Skipped
    on read the moment they expire, and recorded by a cleanup job afterward, rather than either alone.
 5. [Reconciliation detects, and does not repair](docs/decisions/0005-reconciliation-detects-but-does-not-repair.md).
@@ -200,7 +203,7 @@ same stock at the same moment and both be told yes. `CONCURRENCY_STRATEGY` picks
 | Strategy             | How it works                                        | Twelve orders for one unit |
 | -------------------- | --------------------------------------------------- | -------------------------- |
 | `none`               | No protection, kept to prove the bug is real        | more than 1 succeeds       |
-| `row_lock` (default) | Locks the stock row, so orders for a SKU queue      | exactly 1 succeeds         |
+| `row_lock` (default) | Locks the stock row, so a product's orders queue    | exactly 1 succeeds         |
 | `serializable`       | Postgres detects the conflict and the loser retries | exactly 1 succeeds         |
 
 The test suite asserts that `none` really does oversell. If the race test ever stops producing
@@ -296,11 +299,11 @@ is held to is in [ACCESSIBILITY.md](docs/ACCESSIBILITY.md).
 
 ### Prerequisites
 
-| Tool                                                              | Needed for             | Check with               |
-| ----------------------------------------------------------------- | ---------------------- | ------------------------ |
-| [Docker Desktop](https://www.docker.com/products/docker-desktop/) | running the service    | `docker compose version` |
-| [Git](https://git-scm.com/downloads)                              | cloning the repo       | `git --version`          |
-| [Node.js 24](https://nodejs.org/)                                 | the tests and the demo | `node --version`         |
+| Tool                                                              | Needed for                | Check with               |
+| ----------------------------------------------------------------- | ------------------------- | ------------------------ |
+| [Docker Desktop](https://www.docker.com/products/docker-desktop/) | the service and its tests | `docker compose version` |
+| [Git](https://git-scm.com/downloads)                              | cloning the repo          | `git --version`          |
+| [Node.js 24](https://nodejs.org/)                                 | the tests and the demo    | `node --version`         |
 
 Docker Desktop includes Compose. On Linux, Docker Engine with the Compose plugin works the same.
 
@@ -386,13 +389,14 @@ job runs on a named Ubuntu image within a time limit, which `scripts/workflows.t
     ```
 
 2. Build the demo, then run the same checks CI runs: its tests, the browser tests and the Lighthouse
-   audit.
+   audit. The last line goes back to the project folder, where every other command here runs.
 
     ```bash
     npm run build
     npm test
     npm run e2e
     npm run lighthouse
+    cd ..
     ```
 
 ### Check the image
@@ -451,7 +455,8 @@ trivy image --severity HIGH,CRITICAL --ignore-unfixed \
 
 ## Call the API from a terminal
 
-With the service running, ask what the demo merchant Acme has of one product.
+With the service running, ask what the demo merchant Acme has of one product, named by its SKU, the
+code a merchant gives each product.
 
 ```bash
 curl localhost:8080/inventory/DEMO-COMMITTED \

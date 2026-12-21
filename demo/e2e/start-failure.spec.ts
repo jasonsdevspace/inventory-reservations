@@ -67,7 +67,7 @@ for (const { how, fail, says } of FAILURES) {
 
                 await page.getByRole('button', { name: 'Next step' }).click();
                 await expect(page.getByText(/^Step 2 of/).filter({ visible: true })).toBeVisible();
-                await expect(page.getByRole('img', { name: /^Hot product/ }).first()).toBeVisible();
+                await expect(page.getByRole('img', { name: /^Hot item/ }).first()).toBeVisible();
                 await page.unroute(`**/${file}`);
             });
         }

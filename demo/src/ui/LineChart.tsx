@@ -12,10 +12,10 @@ interface Props {
     readonly unit: string;
     /** The unit as it follows a number above the plot, short so a point's numbers fit one line. */
     readonly suffix: string;
-    /** The x positions, evenly spaced, such as buyer counts that double. */
+    /** The x positions, evenly spaced, such as shopper counts that double. */
     readonly categories: readonly number[];
     readonly categoryLabel: string;
-    /** One x position in words, such as "1 buyer" or "32 buyers". */
+    /** One x position in words, such as "1 shopper" or "32 shoppers". */
     readonly counted: (category: number) => string;
     readonly series: readonly Series[];
 }
@@ -28,7 +28,7 @@ const PAD = { top: 12, right: 92, left: 44 };
  * The drawing scales with its column, its words with it. A column narrower than FULL_COLUMN, the
  * least one in styles.css where the screen has the room, would shrink them past reading. So there
  * the drawing itself is narrower, which keeps the words their size and gives the lines less room.
- * LEAST_WIDTH is as narrow as it goes, which still leaves the buyer counts clear of one another.
+ * LEAST_WIDTH is as narrow as it goes, which still leaves the shopper counts clear of one another.
  * Only a visitor's larger text makes a column that narrow in rem, so the words are drawn larger
  * there, with more room under the lines to hold them.
  */

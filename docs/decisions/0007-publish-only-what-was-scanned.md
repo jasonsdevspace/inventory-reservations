@@ -2,6 +2,10 @@
 
 **Status:** accepted
 
+**Note, 2026-12-20.** The consequences below say the lint tooling carries a moderate finding in
+minimatch. It no longer does, and `npm audit` reports nothing in either lockfile. A moderate finding
+still does not fail the build.
+
 ## Context
 
 The service ships as a container image, and the image is the thing an operator runs. Its contents

@@ -2,6 +2,11 @@
 
 **Status:** accepted
 
+**Note, 2026-12-20.** Option A below says a finding carries the entries behind it. A finding as
+built names the merchant and the SKU, the order or hold where the rule is about one, and the
+figures that broke the rule. It holds no entries, so whoever looks into it reads that SKU's entries
+from the ledger.
+
 ## Context
 
 Everything in records 1 to 4 is about preventing a wrong ledger. Prevention is never complete. A

@@ -23,12 +23,12 @@ finding fails the pull request.
   against its own fill, in the light theme and the dark one. Where its fill is its edge, as on the
   accent button, the fill holds 3 to 1 against what it sits on. The skip link, shown only while it
   has focus, holds its focus ring at 3 to 1.
-- **Unavailable buttons.** The "Next step" button in "Two buyers, one unit", when unavailable, is
+- **Unavailable buttons.** The "Next step" button in "Two shoppers, one item", when unavailable, is
   drawn at full strength rather than faded, with its label at 4.5 to 1 against what it sits on, in
   both themes.
 - **Keyboard.** On both pages the first stop is a link that skips to the content and moves focus
   there. On the demo page, the first stops the keyboard reaches, from the skip link through the
-  strip and the page's own links to the buttons of "Two buyers, one unit", each show a solid focus
+  strip and the page's own links to the buttons of "Two shoppers, one item", each show a solid focus
   ring in the accent color.
 - **Target size.** Every disclosure summary on the demo page and every link that stands alone on
   both pages is at least 24 pixels tall.
@@ -63,16 +63,13 @@ system's light or dark setting unless the visitor has chosen a theme on jasonsde
 - The criteria a tool cannot judge, such as whether a heading describes its section or a link's
   words say where it leads, are held by no test here.
 - A chart's points answer to a pointer and not to the keyboard. The chart's own label gives a screen
-  reader every number on it and the buyers each belongs to, so the line that shows one point's
+  reader every number on it and the shoppers each belongs to, so the line that shows one point's
   numbers is left out for one, and "Show the numbers" opens the same figures as a table for
   everyone.
 - On a phone at twice the text size, a chart's words are larger than at the usual size but smaller
   than the words around them. "Show the numbers", right under the charts, opens a table of the same
   figures at the visitor's size.
 - No test here runs the pages in forced colors, where the system draws its own colors.
-- In "Two buyers, one unit", the result at the last step is not announced to a screen reader, and
-  focus can be lost on that step
-  ([#49](https://github.com/jasonsdevspace/inventory-reservations/issues/49)).
 
 ## Reporting a barrier
 

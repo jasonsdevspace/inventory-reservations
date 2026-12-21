@@ -18,40 +18,82 @@ docker buildx imagetools inspect ghcr.io/jasonsdevspace/inventory-reservations:m
 ```
 
 1. **Migrate first, as the owner.** Run `dist/postgres/migrate/migrate-cli.js` with `DATABASE_URL`
-   and `APP_DB_PASSWORD`. It applies the schema, creates the service's role with its limited
-   rights, and installs the row level security policies. It is safe to run again, and it is a
-   deployment step, never something the service does on startup.
-2. **Start the API as the service role.** The image's default command is the API. Give it
-   `APP_DATABASE_URL`, which connects as the role the migration created. It refuses to start with
-   credentials that would bypass row level security, such as the owner's.
-3. **Route traffic by the probes.** `GET /health` answers whether the process is alive, and
+   and `APP_DB_PASSWORD`. The database has to exist already, and the owner in `DATABASE_URL` has to
+   own it and be allowed to create roles. The migration applies the schema, creates the service's
+   role with its limited rights, and installs the row level security policies. It is safe to run
+   again, and it is a deployment step, never something the service does on startup. Always set
+   `APP_DB_PASSWORD`, on every run. Without it, the migration sets the role's password to one
+   published in this repository.
+2. **Add each merchant and its stock, as the owner.** The migration leaves the database empty, and
+   a request whose key belongs to no merchant gets a 401. [Adding a merchant](#adding-a-merchant)
+   has the commands.
+3. **Start the API as the service role.** The image's default command is the API. Give it
+   `APP_DATABASE_URL`, which connects as `reservations_app`, the role the migration created, with the
+   password set in `APP_DB_PASSWORD`, as in
+   `postgres://reservations_app:PASSWORD@HOST:5432/DATABASE`. It refuses to start with credentials
+   that would bypass row level security, such as the owner's.
+4. **Route traffic by the probes.** `GET /health` answers whether the process is alive, and
    `GET /ready` whether it can serve, database included. A database outage takes instances out of
    rotation through `/ready` without restarting them.
 
 The rate limit is counted in each instance, so with several instances behind a load balancer the
 effective limit per key is the per-instance limit times the instance count.
 
+### Adding a merchant
+
+No endpoint adds a merchant or a product, and the service's role cannot, so both are written as the
+owner. That takes `psql`, which the image does not include, on a machine that can reach the
+database, with `DATABASE_URL` set in its shell. The database holds only a SHA-256 hash of the
+merchant's API key. These commands make the key and hash it before anything is sent, so the key
+itself never reaches the database or its log.
+
+```bash
+API_KEY=$(openssl rand -hex 24)
+KEY_HASH=$(printf %s "$API_KEY" | openssl dgst -sha256 -r | cut -d' ' -f1)
+
+psql "$DATABASE_URL" --single-transaction --set ON_ERROR_STOP=1 --set key_hash="$KEY_HASH" <<'SQL'
+insert into merchants (id, name, api_key_hash)
+values ('your-store', 'Your Store', :'key_hash');
+
+insert into stock (merchant_id, sku, physical)
+values ('your-store', 'YOUR-SKU', 25);
+SQL
+```
+
+`physical` is how many units are in the warehouse, and each product takes a row of its own. Keep the
+key where the merchant's own systems read their secrets, since it cannot be read back from the hash.
+Once the API is running, a request with the key shows that both rows are in place.
+
+```bash
+curl localhost:8080/inventory/YOUR-SKU --header "x-api-key: $API_KEY"
+```
+
+Put the API's own address in place of `localhost:8080`. Under the default `strict` policy it answers
+with 25 on hand and 25 available. A 401 means the key matches no merchant, and a 404 that the
+merchant has no such product.
+
 ## Configuration
 
 Everything is set through environment variables.
 
-| Variable                | Used by                       | Meaning                                   | Default         |
-| ----------------------- | ----------------------------- | ----------------------------------------- | --------------- |
-| `APP_DATABASE_URL`      | service, holds job, reconcile | connection as the restricted app role     | Compose service |
-| `PORT`                  | service                       | port to listen on                         | `8080`          |
-| `CONCURRENCY_STRATEGY`  | service, holds job, reconcile | `none`, `row_lock` or `serializable`      | `row_lock`      |
-| `OVERSELL_POLICY`       | service, reconcile            | `strict`, `threshold:N` or `backorder:N`  | `strict`        |
-| `RATE_LIMIT_PER_MINUTE` | service                       | requests each API key may make per minute | `600`           |
-| `DATABASE_URL`          | migration                     | connection as the owner                   | Compose service |
-| `APP_DB_PASSWORD`       | migration                     | password given to the app role            | development one |
-| `SEED_DEMO`             | migration                     | `true` loads the demo merchants and stock | unset           |
-| `IDEMPOTENCY_RETENTION` | retention                     | how long to keep idempotency keys         | `24 hours`      |
-| `HOLD_SWEEP_LOOKBACK`   | holds job, reconcile          | how far back to look for expired holds    | `7 days`        |
+| Variable                | Used by                       | Meaning                                                                                                         | Default                                |
+| ----------------------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `APP_DATABASE_URL`      | service, holds job, reconcile | connection as the restricted app role                                                                           | Compose's Postgres on `localhost:5432` |
+| `PORT`                  | service                       | port to listen on                                                                                               | `8080`                                 |
+| `CONCURRENCY_STRATEGY`  | service, holds job, reconcile | `none`, `row_lock` or `serializable`                                                                            | `row_lock`                             |
+| `OVERSELL_POLICY`       | service, reconcile            | `strict`, `threshold:N` or `backorder:N`                                                                        | `strict`                               |
+| `RATE_LIMIT_PER_MINUTE` | service                       | requests each API key may make per minute                                                                       | `600`                                  |
+| `DATABASE_URL`          | migration, retention          | connection as the owner                                                                                         | Compose's Postgres on `localhost:5432` |
+| `APP_DB_PASSWORD`       | migration                     | password given to the app role, the one in `APP_DATABASE_URL`                                                   | one published in this repository       |
+| `SEED_DEMO`             | migration                     | `true` loads the demo merchants and stock                                                                       | unset                                  |
+| `IDEMPOTENCY_RETENTION` | retention                     | how long to keep idempotency keys, longer than any caller goes on retrying                                      | `24 hours`                             |
+| `HOLD_SWEEP_LOOKBACK`   | holds job, reconcile          | how far back the holds job looks for expired holds, and how long reconcile leaves one to it before reporting it | `7 days`                               |
 
 ## Scheduled jobs
 
 Schedule the API's image with whatever runs scheduled work, such as a Kubernetes CronJob, an ECS
-scheduled task or cron, and override its command with the job's script.
+scheduled task or cron, and override its command with the job's script. Run retention hourly,
+expire-holds every minute and reconcile daily.
 
 | Job          | Command                                      | Environment                                                                          |
 | ------------ | -------------------------------------------- | ------------------------------------------------------------------------------------ |

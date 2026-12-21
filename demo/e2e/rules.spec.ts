@@ -198,6 +198,32 @@ test('takes the bad entry, the check and the fix in order by keyboard, with no b
     await expect(write).not.toHaveAttribute('aria-disabled', 'true');
 });
 
+test('fixes a bad entry in the store it was written to, not the one chosen since', async ({
+    page,
+}) => {
+    const rules = await openPanel(page);
+    const each = card(rules, 'Catch a bad entry nobody noticed');
+    const live = page.getByRole('region', { name: 'Try it yourself' });
+    const item = (name: RegExp) =>
+        live.getByRole('radiogroup', { name: 'Choose an item' }).getByRole('radio', { name });
+    const store = (name: string) =>
+        live.getByRole('radiogroup', { name: 'Store' }).getByRole('radio', { name });
+
+    await expect(item(/^A partly ordered item\s*,\s*7 available/)).toBeVisible();
+    await each.getByRole('button', { name: 'Write a bad entry' }).click();
+    await expect(item(/^A partly ordered item\s*,\s*12 available/)).toBeVisible();
+
+    await live.getByText('More to try', { exact: true }).click();
+    await store('Globex Corporation').check();
+    await expect(item(/^An item in stock\s*,\s*11 available of 11/)).toBeChecked();
+    await each.getByRole('button', { name: 'Fix it with a correcting entry' }).click();
+    await expect(each.getByText('Fixed, and the check found nothing wrong.')).toBeVisible();
+    await expect(item(/^An item in stock\s*,\s*11 available of 11/)).toBeVisible();
+
+    await store('Acme Supply Co').check();
+    await expect(item(/^A partly ordered item\s*,\s*7 available/)).toBeVisible();
+});
+
 test('names every record of what the database did apart, with no audit findings', async ({
     page,
 }) => {
