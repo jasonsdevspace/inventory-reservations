@@ -105,16 +105,6 @@ describe('placing an order', () => {
         });
     });
 
-    it.each([
-        ['a missing field', { sku, quantity: 1 }],
-        ['a quantity of zero', { sku, orderId: 'o-1', quantity: 0 }],
-        ['a fractional quantity', { sku, orderId: 'o-1', quantity: 1.5 }],
-        ['an unexpected field', { sku, orderId: 'o-1', quantity: 1, discount: true }],
-    ])('rejects %s before it reaches the domain', async (_label, body) => {
-        const response = await place(body);
-        expect(response.statusCode).toBe(400);
-    });
-
     it('reports an unknown sku as not found', async () => {
         const response = await get('/inventory/NOPE');
         expect(response.statusCode).toBe(404);
@@ -173,13 +163,6 @@ describe('limits on identifiers', () => {
     it('refuses a key that is present but empty', async () => {
         const response = await place({ sku, orderId: 'o-1', quantity: 1 }, '');
         expect(response.statusCode).toBe(400);
-    });
-
-    it.each([
-        ['a sku', { sku: 's'.repeat(101), orderId: 'o-1', quantity: 1 }],
-        ['an order id', { sku, orderId: 'o'.repeat(101), quantity: 1 }],
-    ])('refuses %s longer than a path parameter can carry', async (_label, body) => {
-        expect((await place(body)).statusCode).toBe(400);
     });
 
     it('can ship an order whose id is at the limit', async () => {
@@ -686,9 +669,322 @@ describe('checkout holds', () => {
         const response = await post('/holds/h-1/conversions', { sku, orderId: 'o-1' }, otherApiKey);
         expect(response.statusCode).toBe(404);
     });
+});
 
-    it('refuses an unknown field rather than ignoring it', async () => {
-        const response = await post('/holds', { sku, holdId: 'h-1', quantity: 1, ttl: 99 });
-        expect(response.statusCode).toBe(400);
+/** A route that takes an id, and what a request to it needs. A new one is added to a list below. */
+interface Route {
+    readonly name: string;
+    /** The path, with the id already written as a path holds it. */
+    readonly path: (id: string) => string;
+    readonly body?: readonly ('sku' | 'orderId' | 'holdId' | 'quantity')[];
+    /** The routes called first, so this one has an order or a hold to act on. */
+    readonly after?: readonly Route[];
+    /** The name its idempotency keys are kept under. */
+    readonly endpoint?: string;
+    /** The ids the ledger holds once it has answered. */
+    readonly keeps?: readonly ('order_id' | 'hold_id')[];
+    readonly physicalDelta?: number;
+}
+
+const placing: Route = {
+    name: 'POST /orders',
+    path: () => '/orders',
+    body: ['sku', 'orderId', 'quantity'],
+    endpoint: 'place',
+    keeps: ['order_id'],
+};
+const holding: Route = {
+    name: 'POST /holds',
+    path: () => '/holds',
+    body: ['sku', 'holdId', 'quantity'],
+    endpoint: 'hold',
+    keeps: ['hold_id'],
+};
+const writing: readonly Route[] = [
+    placing,
+    {
+        name: 'POST /orders/:orderId/shipments',
+        path: (id) => `/orders/${id}/shipments`,
+        body: ['sku', 'quantity'],
+        after: [placing],
+        endpoint: 'ship',
+        keeps: ['order_id'],
+        physicalDelta: -1,
+    },
+    {
+        name: 'POST /orders/:orderId/cancellations',
+        path: (id) => `/orders/${id}/cancellations`,
+        body: ['sku', 'quantity'],
+        after: [placing],
+        endpoint: 'cancel',
+        keeps: ['order_id'],
+    },
+    holding,
+    {
+        name: 'POST /holds/:holdId/extensions',
+        path: (id) => `/holds/${id}/extensions`,
+        body: ['sku'],
+        after: [holding],
+        endpoint: 'extend',
+        keeps: ['hold_id'],
+    },
+    {
+        name: 'POST /holds/:holdId/conversions',
+        path: (id) => `/holds/${id}/conversions`,
+        body: ['sku', 'orderId'],
+        after: [holding],
+        endpoint: 'convert',
+        keeps: ['order_id', 'hold_id'],
+    },
+    {
+        name: 'POST /holds/:holdId/releases',
+        path: (id) => `/holds/${id}/releases`,
+        body: ['sku'],
+        after: [holding],
+        endpoint: 'release',
+        keeps: ['hold_id'],
+    },
+];
+const reading: Route = { name: 'GET /inventory/:sku', path: (id) => `/inventory/${id}` };
+const routes: readonly Route[] = [reading, ...writing];
+
+interface Sent {
+    readonly auth?: string;
+    readonly key?: string;
+    /** The id in the path, where it is not the text as a client would encode it. */
+    readonly inPath?: string;
+    /** Fields that take the place of the body's own. */
+    readonly body?: Record<string, unknown>;
+}
+
+/** Calls a route with one text as every id it takes, and in a query string, which none reads. */
+const send = (route: Route, text: string, { auth = apiKey, key, inPath, body }: Sent = {}) => {
+    const id = inPath ?? encodeURIComponent(text);
+    const fields = route.body?.map((field): [string, unknown] => [
+        field,
+        field === 'quantity' ? 1 : text,
+    ]);
+    return app.inject({
+        method: fields ? 'POST' : 'GET',
+        url: `${route.path(id)}?sku=${encodeURIComponent(text)}`,
+        headers: { 'x-api-key': auth, ...(key !== undefined && { 'idempotency-key': key }) },
+        ...(fields && { payload: { ...Object.fromEntries(fields), ...body } }),
+    });
+};
+
+/** Makes the order or the hold a route acts on. */
+const prepare = async (route: Route, text: string) => {
+    for (const earlier of route.after ?? []) {
+        expect((await send(earlier, text)).statusCode).toBe(201);
+    }
+};
+
+type Row = Record<string, unknown>;
+
+/** Every table and every row, read as the owner, whom the policies do not narrow. */
+const database = async () => {
+    const { rows } = await owner.query<{ name: string }>(
+        `select tablename as name from pg_tables where schemaname = 'public' order by tablename`
+    );
+    const tables: Record<string, Row[]> = {};
+    for (const { name } of rows) {
+        const found = await owner.query<{ row: Row }>(
+            `select to_jsonb(t) as row from "${name}" t order by to_jsonb(t)::text`
+        );
+        tables[name] = found.rows.map(({ row }) => row);
+    }
+    return tables;
+};
+
+/** The rows one merchant has in each table, or with `false` the rows it does not. */
+const rowsOf = (tables: Record<string, Row[]>, own: boolean) =>
+    Object.fromEntries(
+        Object.entries(tables).map(([name, rows]) => [
+            name,
+            rows.filter((row) => ((row['merchant_id'] ?? row['id']) === merchantId) === own),
+        ])
+    );
+
+/** Sends one text everywhere a route takes one, and finds it kept as it was sent. */
+const expectKept = async (route: Route, text: string) => {
+    // Not the amount the other product has, so an answer about the wrong one shows.
+    await seedStock(owner, merchantId, text, 7);
+    const before = await database();
+    await prepare(route, text);
+    const response = await send(route, text, { key: text });
+
+    const after = await database();
+    expect(Object.keys(after)).toEqual(Object.keys(before));
+    expect(rowsOf(after, false)).toEqual(rowsOf(before, false));
+
+    const own = rowsOf(after, true);
+    expect(own['merchants']).toEqual(rowsOf(before, true)['merchants']);
+    const physical = new Map(own['stock']?.map((row) => [row['sku'], row['physical']]));
+    expect(physical).toEqual(
+        new Map([
+            [sku, 10],
+            [text, 7 + (route.physicalDelta ?? 0)],
+        ])
+    );
+
+    if (!route.body) {
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual({
+            sku: text,
+            onHand: 7,
+            reserved: 0,
+            held: 0,
+            available: 7,
+        });
+        expect(after).toEqual(before);
+        return;
+    }
+    expect(response.statusCode).toBe(201);
+    const ledger = own['reservations'] ?? [];
+    const kept = (column: string) => [
+        ...new Set(ledger.map((row) => row[column]).filter((value) => value !== null)),
+    ];
+    expect(kept('sku')).toEqual([text]);
+    expect(kept('order_id')).toEqual(route.keeps?.includes('order_id') ? [text] : []);
+    expect(kept('hold_id')).toEqual(route.keeps?.includes('hold_id') ? [text] : []);
+    expect(own['idempotency_keys']).toMatchObject([{ key: text, endpoint: route.endpoint }]);
+};
+
+/*
+ * Each statement is a way out of a string, for a query that was built by writing the value into
+ * its text. The service hands every value to Postgres apart from the query, so each one here is an
+ * odd name for a product and nothing more.
+ */
+describe('SQL sent as a value', () => {
+    const always = "no' or '1'='1";
+    const statements = [
+        ['drops a table', "x'; drop table reservations; --"],
+        ['changes stock and commits', "x'; update stock set physical = 0; commit; --"],
+        ['cuts off the rest of the query', "x' --"],
+        ['is always true', always],
+        ['adds rows from another table', "' union select id, 1 from merchants --"],
+    ] as const;
+
+    beforeEach(async () => {
+        // Something of every kind for the other merchant to lose.
+        const order = { sku, orderId: 'theirs', quantity: 1 };
+        await place(order, 'theirs', otherApiKey);
+        await post('/holds', { sku, holdId: 'theirs', quantity: 1 }, otherApiKey);
+    });
+
+    describe.each(routes)('to $name', (route) => {
+        it.each(statements)('is kept as text when it %s', async (_label, text) => {
+            await expectKept(route, text);
+        });
+
+        it('finds no product when it names none, though it is always true', async () => {
+            const before = await database();
+            const response = await send(route, always, { key: always });
+            expect(response.statusCode).toBe(404);
+            expect(response.json()).toEqual({ error: { kind: 'unknown_sku', sku: always } });
+            expect(await database()).toEqual(before);
+        });
+
+        it.each(statements)('is an unknown API key when it %s', async (_label, text) => {
+            const before = await database();
+            const response = await send(route, sku, { auth: text });
+            expect(response.statusCode).toBe(401);
+            expect(response.json()).toEqual({ error: { kind: 'missing_api_key' } });
+            expect(await database()).toEqual(before);
+        });
+    });
+});
+
+describe('a body of the wrong shape', () => {
+    const cases = writing.flatMap((route) => {
+        const wrong: [string, Record<string, unknown>][] = [
+            ['a field it does not know', { extra: true }],
+        ];
+        for (const field of route.body ?? []) {
+            wrong.push(
+                [`no ${field}`, { [field]: undefined }],
+                [`an object for ${field}`, { [field]: {} }],
+                [`null for ${field}`, { [field]: null }],
+                ...(field === 'quantity'
+                    ? ([
+                          ['a word for quantity', { quantity: 'two' }],
+                          ['a quantity of zero', { quantity: 0 }],
+                          ['a fractional quantity', { quantity: 1.5 }],
+                      ] satisfies [string, Row][])
+                    : ([
+                          [`an empty ${field}`, { [field]: '' }],
+                          [`${field} past its length`, { [field]: 'x'.repeat(101) }],
+                      ] satisfies [string, Row][]))
+            );
+        }
+        return wrong.map(([label, body]) => ({ name: route.name, label, route, body }));
+    });
+
+    it.each(cases)(
+        'is refused by $name with $label, and writes nothing',
+        async ({ route, body }) => {
+            await prepare(route, sku);
+            const before = await database();
+            const response = await send(route, sku, { key: 'k-1', body });
+            expect(response.statusCode).toBe(400);
+            expect(response.json()).toEqual({ error: { kind: 'bad_request' } });
+            expect(await database()).toEqual(before);
+        }
+    );
+});
+
+/*
+ * Postgres keeps no NUL, and half of a surrogate pair would be stored as another character, so an
+ * id with either is refused. An emoji is a whole pair, and is kept.
+ */
+describe('an unusual character in an id', () => {
+    const inBodies = writing.flatMap((route) =>
+        (route.body ?? [])
+            .filter((field) => field !== 'quantity')
+            .flatMap((field) =>
+                [
+                    ['a NUL', 'a\u0000b'],
+                    ['the first half of a pair', 'a\ud83db'],
+                    ['the second half of a pair', 'a\udce6b'],
+                ].map(([label, text]) => ({ name: route.name, field, label, route, text }))
+            )
+    );
+
+    it.each(inBodies)(
+        'is refused by $name with $label in $field, and writes nothing',
+        async ({ route, field, text }) => {
+            await prepare(route, sku);
+            const before = await database();
+            const response = await send(route, sku, { key: 'k-1', body: { [field]: text } });
+            expect(response.statusCode).toBe(400);
+            expect(response.json()).toEqual({ error: { kind: 'bad_request' } });
+            expect(await database()).toEqual(before);
+        }
+    );
+
+    describe.each(routes.filter((route) => route.path('') !== route.path('x')))(
+        'in the path of $name',
+        (route) => {
+            it.each([
+                ['a NUL', 'a%00b', 400],
+                ['the first half of a pair', 'a%ED%A0%BDb', 400],
+                ['the second half of a pair', 'a%ED%B3%A6b', 400],
+                ['more than a path can carry', 'x'.repeat(101), 414],
+            ])('is refused with %s, and writes nothing', async (_label, inPath, status) => {
+                const before = await database();
+                const response = await send(route, sku, { key: 'k-1', inPath });
+                expect(response.statusCode).toBe(status);
+                expect(await database()).toEqual(before);
+            });
+
+            it('is not looked at before the API key', async () => {
+                const response = await send(route, sku, { auth: 'unknown', inPath: 'a%00b' });
+                expect(response.statusCode).toBe(401);
+            });
+        }
+    );
+
+    it.each(routes)('is kept by $name when it is an emoji', async (route) => {
+        await expectKept(route, '📦-1');
     });
 });

@@ -83,7 +83,9 @@ so when the warehouse count disagrees there is nothing to compare it with.
 - Retried requests are answered from an idempotency key, checkout holds expire on their own, and a
   reconciliation job reports any ledger that breaks the rules.
 - Tenancy is enforced twice, by the API key and by Postgres row level security, and the service
-  runs as a role that cannot delete anything.
+  runs as a role that cannot delete anything. The [security
+  page](.github/SECURITY.md#how-it-is-kept-safe) names each threat, what stops it and the test that
+  checks it.
 - It ships as a distroless container with health and readiness probes, scheduled jobs that run from
   the same image, and logs that never contain keys. The image is built from base images pinned by
   digest, scanned before it is published, and published with its bill of materials and a build
