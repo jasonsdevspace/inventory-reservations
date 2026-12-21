@@ -272,6 +272,15 @@ for (const { outcome, text, says } of [
     });
 }
 
+test('gives an error for an encoding the page leaves out, and answers the next query', async ({
+    page,
+}) => {
+    await visit(page);
+    await run(page, 'could not load library', "select convert_from('\\x82a0', 'SJIS')");
+    await run(page, 'Your query found 1 row.', "select convert_from('\\xe9', 'LATIN1') as letter");
+    await expect(table(page).getByRole('cell')).toHaveText('é');
+});
+
 test('says a reset once, leaves focus on its button, and asks for a query when there is none', async ({
     page,
 }) => {

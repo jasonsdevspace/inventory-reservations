@@ -4,10 +4,11 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 /*
  * A visit to the built demo.
  *
- * Nothing is mocked. The page starts Postgres in the browser, applies the
- * service's schema and seeds the demo data, and every order below is a
- * real transaction against it. The page is audited with axe as a visitor
- * sees it, once on arrival and again after it has been used.
+ * Nothing is mocked. The page starts Postgres in the browser, on a database
+ * the build saved with the service's schema and roles, and seeds the demo
+ * data, and every order below is a real transaction against it. The page is
+ * audited with axe as a visitor sees it, once on arrival and again after it
+ * has been used.
  */
 
 const audit = async (page: Page) => {
@@ -19,7 +20,7 @@ const audit = async (page: Page) => {
 // than to the origin, which would drop the repository's path on Pages.
 const visit = (page: Page) => page.goto('.');
 
-// Postgres starts in the page, which takes a few seconds, and the live
+// Postgres starts in the page, which takes a moment, and the live
 // section replaces the starting card once it has. The item's panel
 // arrives with the first read of the inventory, a moment later, so it is
 // the signal that the page is ready to be used.

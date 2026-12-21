@@ -9,6 +9,7 @@ import {
 import { reconcileAll } from '../../../src/postgres/reconcile/reconcile.js';
 import type { Outcome } from '../../../src/postgres/store/store.js';
 import { bootDemoDatabase, type DemoDatabase } from './boot.js';
+import { readDatabaseFiles } from './node-files.js';
 
 /*
  * The service's store, run against Postgres in the page.
@@ -22,7 +23,7 @@ const strict = { kind: 'strict' } as const;
 let demo: DemoDatabase;
 
 beforeAll(async () => {
-    demo = await bootDemoDatabase();
+    demo = await bootDemoDatabase(await readDatabaseFiles());
 }, 60_000);
 
 const applied = (outcome: Outcome) => {

@@ -29,3 +29,6 @@ design.
 10. [A visitor's query runs in a copy the page can end](0010-a-visitors-query-runs-in-a-copy-the-page-can-end.md):
     a typed statement kept from the live store by a database of its own, in a worker that takes the
     page's policy and is ended when time runs out.
+11. [The demo starts from a saved copy](0011-the-demo-starts-from-a-saved-copy.md): a database the
+    build saves with the service's schema and roles, the parts of PGlite's file blanked to pay for
+    its download, and the wait before and after on a laptop slowed to stand in for an iPad.

@@ -58,7 +58,7 @@ const newSession = (): Session => {
 export interface CopyOptions {
     /** Takes the store as it stands. */
     readonly archive: () => Promise<Blob>;
-    readonly files: DatabaseFiles | undefined;
+    readonly files: DatabaseFiles;
     readonly start?: () => CopyWorker;
 }
 

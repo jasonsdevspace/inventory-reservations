@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import { withTenant } from '../../../src/postgres/pool/connection.js';
 import { bootDemoDatabase, type DemoDatabase } from './boot.js';
+import { readDatabaseFiles } from './node-files.js';
 import type { Sent, Watch } from './pglite-pool.js';
 import { createQueryLog, PRESSES_KEPT, type QueryLog } from './query-log.js';
 
@@ -14,7 +15,7 @@ const strict = { kind: 'strict' } as const;
 let demo: DemoDatabase;
 
 beforeAll(async () => {
-    demo = await bootDemoDatabase();
+    demo = await bootDemoDatabase(await readDatabaseFiles());
 }, 60_000);
 
 const sent = (text: string, rest: Partial<Sent> = {}): Sent => ({
@@ -89,7 +90,7 @@ describe('the presses kept', () => {
     it('is handed in to the database, which writes nothing in it while it starts', async () => {
         const log = createQueryLog();
         await pressed(log, 'before');
-        const other = await bootDemoDatabase(undefined, log);
+        const other = await bootDemoDatabase(await readDatabaseFiles(), log);
         expect(other.log).toBe(log);
         expect(log.presses().kept.map(({ title }) => title)).toEqual(['before']);
         expect(log.ownReads().times).toBe(0);

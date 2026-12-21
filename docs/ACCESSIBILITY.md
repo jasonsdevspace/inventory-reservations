@@ -68,9 +68,9 @@ system's light or dark setting unless the visitor has chosen a theme on jasonsde
   alone. In the dark theme, tests hold the edges of controls on both pages and the unavailable "Next
   step" button's label, and no test holds the contrast of the rest of the text. The not-found page
   is audited in both themes.
-- Postgres starts on the page's main thread once the page has painted, so for a few seconds the
-  page can be slow to answer a key press or a tap, and the live part of the demo appears only once
-  it has started.
+- Postgres starts on the page's main thread once its files arrive, so the page can be slow to answer
+  a key press or a tap while it does, and the live part of the demo appears only once it has
+  started.
 - Nothing announces that the database has started. A visitor whose focus was on the loading card is
   moved to the store that replaces it, and anyone else comes to the store by reading on.
 - A cart in the live store lasts one minute, and nothing on the page extends it. A screen reader is
