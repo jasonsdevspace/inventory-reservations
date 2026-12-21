@@ -123,13 +123,15 @@ for (const theme of THEMES) {
     }) => {
         await visitIn(page, theme);
         await expect(
-            page.getByRole('region', { name: 'Run the service' }).getByRole('region', {
-                name: 'Working with DEMO-1',
+            page.getByRole('region', { name: 'Try it yourself' }).getByRole('region', {
+                name: 'The last item',
             })
         ).toBeVisible({ timeout: 60_000 });
+        // The store's radios sit under "More to try", so it is opened to draw them.
+        await page.getByText('More to try', { exact: true }).click();
         const demo = await weakestEdges(page);
         const radios = await radioEdges(page);
-        // The merchant and the product are each a set of radios, one of them chosen.
+        // The store and the item are each a set of radios, one of them chosen.
         expect(Object.keys(radios).length).toBeGreaterThan(3);
         // The explainer's button to open the demo is a link drawn as a button.
         await page.goto('./about/');
@@ -236,12 +238,12 @@ test('makes every summary and standalone link a target at least 24px tall', asyn
         );
     await page.goto('.');
     await expect(
-        page.getByRole('region', { name: 'Run the service' }).getByRole('region', {
-            name: 'Working with DEMO-1',
+        page.getByRole('region', { name: 'Try it yourself' }).getByRole('region', {
+            name: 'The last item',
         })
     ).toBeVisible({ timeout: 60_000 });
     await page.getByRole('button', { name: 'Place an order' }).click();
-    await expect(page.getByText('What the store returned')).toBeVisible();
+    await expect(page.getByText('Show the technical details')).toBeVisible();
     const demo = await heights('summary, main > p > a.dk-button');
     await page.goto('./about/');
     const about = await heights('.dk-explainer-header a, main > p > a.dk-button');
@@ -251,22 +253,27 @@ test('makes every summary and standalone link a target at least 24px tall', asyn
 });
 
 /*
- * What the store returned sits inside the callout that answers in the demo's reports, and its
- * summary keeps the 24 pixel target there, where the callout's text is smaller. Under "Try to
- * break it" the callout is live, so what was returned sits in the callout's detail, inside its box
- * but outside the message it reads out.
+ * The technical details sit in the detail of the callout that answers in the demo's reports,
+ * inside its box but outside its message, and the summary keeps the 24 pixel target there, where
+ * the callout's text is smaller.
  */
-test('draws what the store returned inside a report, its summary at least 24px tall', async ({
+test('draws the technical details inside a report, its summary at least 24px tall', async ({
     page,
 }) => {
     await page.goto('.');
-    const working = page.getByRole('region', { name: 'Run the service' }).getByRole('region', {
-        name: 'Working with DEMO-1',
+    const working = page.getByRole('region', { name: 'Try it yourself' }).getByRole('region', {
+        name: 'The last item',
     });
     await expect(working).toBeVisible({ timeout: 60_000 });
     await working.getByRole('button', { name: 'Place an order' }).click();
-    await expect(working.getByText('Order order-1 for 1: the store appended')).toBeVisible();
-    const summary = working.locator('.dk-callout summary', { hasText: 'What the store returned' });
+    const answer = working.getByRole('list', { name: 'Answers' }).getByRole('listitem');
+    await expect(answer).toContainText('Order 1 went through, with 1 set aside for it.');
+    await expect(answer.locator('.dk-callout-detail summary')).toHaveText(
+        'Show the technical details'
+    );
+    const summary = working.locator('.dk-callout summary', {
+        hasText: 'Show the technical details',
+    });
     await expect(summary).toBeVisible();
     expect((await summary.boundingBox())?.height).toBeGreaterThanOrEqual(24);
 });
@@ -295,9 +302,9 @@ test("keeps what the store returned out of the rules panel's live message", asyn
     );
     await expect(callout).toHaveCount(1);
     const detail = callout.locator(':scope > .dk-callout-detail');
-    await expect(detail.locator('summary')).toHaveText('What the store returned');
+    await expect(detail.locator('summary')).toHaveText('Show the technical details');
     await detail.locator('summary').click();
-    await expect(detail.getByRole('region', { name: 'What the store returned' })).toBeVisible();
+    await expect(detail.getByRole('region', { name: 'Show the technical details' })).toBeVisible();
     await expect(message).toHaveText('Error: Reconciliation found a problem, and fixed nothing.');
 });
 
@@ -328,18 +335,24 @@ test('keeps the quantity field to 8rem on a phone and on a laptop', async ({ pag
  */
 test('keeps an open disclosure with its report as newer reports arrive', async ({ page }) => {
     await page.goto('.');
-    const working = page.getByRole('region', { name: 'Run the service' }).getByRole('region', {
-        name: 'Working with DEMO-1',
+    const working = page.getByRole('region', { name: 'Try it yourself' }).getByRole('region', {
+        name: 'The last item',
     });
     await expect(working).toBeVisible({ timeout: 60_000 });
     const order = (n: number) =>
-        working.locator('ol[aria-live] > li').filter({ hasText: `Order order-${n} for 1` });
+        working
+            .getByRole('list', { name: 'Answers' })
+            .getByRole('listitem')
+            .filter({ hasText: new RegExp(`\\bOrder ${String(n)} (went|was)\\b`) });
     // The list keeps six reports, so the seventh pushes the oldest out.
+    const place = working.getByRole('button', { name: 'Place an order' });
     for (let n = 1; n <= 6; n += 1) {
-        await working.getByRole('button', { name: 'Place an order' }).click();
+        await place.click();
         await expect(order(n)).toBeVisible();
+        // The button is busy until the store has answered and the counts are read again.
+        await expect(place).not.toHaveAttribute('aria-disabled', 'true');
     }
-    await order(6).getByText('What the store returned').click();
+    await order(6).getByText('Show the technical details').click();
     await expect(order(6).locator('details')).toHaveAttribute('open', '');
     await working.getByRole('button', { name: 'Place an order' }).click();
     await expect(order(7)).toBeVisible();

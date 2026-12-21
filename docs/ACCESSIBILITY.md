@@ -13,7 +13,7 @@ Each of these runs in CI on every pull request, against the demo built as it is 
 finding fails the pull request.
 
 - **Automated audits.** axe audits the demo page once Postgres has started in it, again after an
-  order is placed and the merchant switched, and the page on how it works, each in Chromium at a
+  order is placed and the store switched, and the page on how it works, each in Chromium at a
   desktop size and a phone size.
 - **The not-found page.** axe audits it in the light theme and the dark one, at 1280 pixels wide, and
   at 320 at one and two times the text size, where it does not scroll sideways. Its skip link, its
