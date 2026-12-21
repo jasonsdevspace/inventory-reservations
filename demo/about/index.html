@@ -218,9 +218,9 @@
                     and a record of how it was built. The ledger is append-only, enforced by a
                     database trigger, available stock is derived on every read, and orders for one
                     product queue on a row lock. That choice was measured rather than assumed: with
-                    32 buyers on one product, row locking held about 700 orders a second with the
-                    slowest 1% at 56 ms and none refused, where serializable transactions fell to
-                    about 320 a second with the slowest 1% at 584 ms and some refused once retries
+                    32 buyers on one product, row locking held about 720 orders a second with the
+                    slowest 1% at 67 ms and none refused, where serializable transactions managed
+                    about 370 a second with the slowest 1% at 670 ms and some refused once retries
                     ran out.
                     <a href="../#benchmark">The demo charts those numbers.</a> Tenancy is enforced
                     twice, by the API key and by row level security, and the service runs as a role
