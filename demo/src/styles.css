@@ -106,19 +106,25 @@
 }
 
 /*
- * The race: each buyer's lane and the ledger's, beside one another where they fit. A column in the
- * page's grids gives way to a screen narrower than its least width, so nothing runs past the edge.
+ * The race: each shopper's lane and the ledger's, in a row that wraps. At a phone's width the two
+ * shoppers stay side by side and the ledger wraps under them, and with larger text or a narrower
+ * screen all three stack, so nothing runs past the edge.
  */
 .lanes {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
+    display: flex;
+    flex-wrap: wrap;
     gap: var(--dk-space-3);
 }
 
 .lane {
+    flex: 1 1 9rem;
     padding: var(--dk-space-3);
     border: 1px solid var(--dk-line);
     border-radius: var(--dk-radius-large);
+}
+
+.lane h3 {
+    font-size: var(--dk-text-body);
 }
 
 .lane h3,
@@ -127,7 +133,11 @@
     margin: 0;
 }
 
+/* The ledger's entries sit in a row that wraps, so two of them take one line on a phone. */
 .lane ul {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--dk-space-3);
     list-style: none;
     padding: 0;
 }
@@ -150,21 +160,35 @@
     color: var(--held);
 }
 
-/* The step the race is on: what the buyer does, and the statement it sends. */
-.step {
-    padding: var(--dk-space-3);
-    border-radius: var(--dk-radius-large);
-    background: var(--dk-bg);
+/*
+ * A part that changes as the race steps, in one grid cell with hidden copies of every form it
+ * takes, so the cell is as tall as the tallest at any width and text size, and "Next step" and
+ * everything under it stay where they are from step to step.
+ */
+.held {
+    display: grid;
 }
 
-.step p {
+.held > *,
+.held > .dk-room-copy > * {
+    grid-area: 1 / 1;
+}
+
+.step-words p {
     margin: 0 0 var(--dk-space-2);
 }
 
-.step pre {
+.step-words p:last-child {
+    margin-block-end: 0;
+}
+
+/* Where the race's result goes, drawn with the lanes' own edge until the last step fills it. */
+.race-prompt {
     margin: 0;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
+    padding: var(--dk-space-3);
+    border: 1px solid var(--dk-line);
+    border-radius: var(--dk-radius-large);
+    color: var(--dk-muted);
 }
 
 /* The benchmark's charts, as many to a row as fit. */

@@ -105,10 +105,10 @@ export const App = () => {
                 </h1>
                 <p className="dk-lead">
                     When two shoppers buy the last item at the same moment, a store can sell it
-                    twice. The demo starts on "No protection", so you can watch that happen. Press
-                    "Row lock" or "Serializable", and exactly one shopper gets the item while the
-                    other is told it is gone. Try it, then try to break it. A real database runs in
-                    this page, and there is nothing to install.
+                    twice. The demo starts without protection, so you can watch that happen. Choose
+                    "With protection", and exactly one shopper gets the item while the other is told
+                    it is gone. Try it, then try to break it. A real database runs in this page, and
+                    there is nothing to install.
                 </p>
                 <p>
                     <a className="dk-button" href={ABOUT_URL}>
@@ -132,7 +132,7 @@ export const App = () => {
                         ) : null}
                         <Callout tone="danger" live="alert">
                             {boot.state === 'failed'
-                                ? `Postgres, the demo's database, could not start: ${boot.message}. "Two buyers, one unit" and "What each protection costs" still work.`
+                                ? `Postgres, the demo's database, could not start: ${boot.message}. "Two shoppers, one item" and "What each protection costs" still work.`
                                 : null}
                         </Callout>
                     </section>

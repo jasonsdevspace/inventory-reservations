@@ -21,7 +21,7 @@ const openAt = async (page: Page, path: string, width: number, scale: number) =>
     await page.setViewportSize({ width, height: 800 });
     const session = await page.context().newCDPSession(page);
     await session.send('Page.setFontSizes', {
-        fontSizes: { standard: 16 * scale, fixed: 13 * scale },
+        fontSizes: { standard: 16 * scale, fixed: Math.round(13 * scale) },
     });
     await page.goto(path);
     const size = await page.evaluate<string>('getComputedStyle(document.documentElement).fontSize');
@@ -216,4 +216,169 @@ test("a chart's label names the buyers each number belongs to", async ({ page })
     );
     expect(labels).toHaveLength(3);
     for (const label of labels) expect(label).toContain('at 1, 2, 4, 8, 16 and 32 buyers.');
+});
+
+test.describe('the race', () => {
+    const raceOf = (page: Page) => page.getByRole('region', { name: 'Two shoppers, one item' });
+
+    /** How far below the panel's top a part of the race sits, as the screen draws it. */
+    const below = async (page: Page, part: ReturnType<Page['locator']>) => {
+        const [panel, box] = await Promise.all([raceOf(page).boundingBox(), part.boundingBox()]);
+        if (!panel || !box) throw new Error('expected the race and its part to be drawn');
+        return { top: box.y - panel.y, bottom: box.y + box.height - panel.y };
+    };
+
+    const stepToTheEnd = async (page: Page) => {
+        const next = raceOf(page).getByRole('button', { name: 'Next step' });
+        for (let step = 0; step < 8 && (await next.isEnabled()); step += 1) await next.click();
+        await expect(next).toBeDisabled();
+    };
+
+    // Each shopper's lane beside the other where the text leaves room, stacked where it does not,
+    // and the ledger beside them on a wide screen.
+    for (const { width, scale, beside } of [
+        { width: 390, scale: 1, beside: true },
+        { width: 390, scale: 1.125, beside: false },
+        { width: 390, scale: 2, beside: false },
+        { width: 320, scale: 1, beside: false },
+    ]) {
+        test(`stands the shoppers ${beside ? 'side by side' : 'one over the other'} at ${String(width)} pixels and ${String(scale * 100)}% text`, async ({
+            page,
+        }) => {
+            await openAt(page, '.', width, scale);
+            const race = raceOf(page);
+            const a = await below(page, race.getByRole('heading', { name: 'Shopper A' }));
+            const b = await below(page, race.getByRole('heading', { name: 'Shopper B' }));
+            const ledger = await below(page, race.getByRole('heading', { name: 'The ledger' }));
+            if (beside) expect(b.top).toBe(a.top);
+            else expect(b.top).toBeGreaterThan(a.bottom);
+            expect(ledger.top).toBeGreaterThan(b.bottom);
+            expect(await page.evaluate(PAST_THE_EDGE)).toEqual([]);
+        });
+    }
+
+    test('sets the shoppers and the ledger in one row on a wide screen', async ({ page }) => {
+        await openAt(page, '.', 1280, 1);
+        const race = raceOf(page);
+        const tops = await Promise.all(
+            ['Shopper A', 'Shopper B', 'The ledger'].map(
+                async (name) => (await below(page, race.getByRole('heading', { name }))).top
+            )
+        );
+        expect(new Set(tops).size).toBe(1);
+    });
+
+    // A 390 pixel iPhone's screen, as Safari leaves it with its bars showing.
+    test('fits the choices and "Next step" in the first screen of a phone', async ({ page }) => {
+        await openAt(page, '.', 390, 1);
+        await page.setViewportSize({ width: 390, height: 664 });
+        const race = raceOf(page);
+        await page.evaluate("document.getElementById('race').scrollIntoView()");
+        const next = await below(page, race.getByRole('button', { name: 'Next step' }));
+        const choices = await below(page, race.getByRole('radiogroup').first());
+        expect(choices.bottom).toBeLessThan(next.top);
+        expect(next.bottom).toBeLessThanOrEqual(664);
+    });
+
+    for (const scale of [1, 2]) {
+        test(`keeps "Next step" in one place as the race steps, at ${String(scale * 100)}% text`, async ({
+            page,
+        }) => {
+            await openAt(page, '.', 390, scale);
+            const race = raceOf(page);
+            const next = race.getByRole('button', { name: 'Next step' });
+            const choice = (name: string) =>
+                race.getByRole('radio', { name: new RegExp(`^${name}`) });
+            const places = new Set<number>();
+            const walk = async () => {
+                for (let step = 0; step < 8; step += 1) {
+                    places.add(Math.round((await below(page, next)).top));
+                    if (!(await next.isEnabled())) break;
+                    await next.click();
+                }
+            };
+            await walk();
+            await choice('With protection').check();
+            await walk();
+            await race.getByText('Compare another approach').click();
+            await choice('Retry on a clash').check();
+            await walk();
+            await race.getByText('Show the database steps').click();
+            const open = new Set<number>();
+            const before = places.size;
+            for (const name of ['Without protection', 'With protection', 'Retry on a clash']) {
+                await choice(name).check();
+                for (let step = 0; step < 8; step += 1) {
+                    open.add(Math.round((await below(page, next)).top));
+                    if (!(await next.isEnabled())) break;
+                    await next.click();
+                }
+            }
+            expect(before, 'places with the database steps closed').toBe(1);
+            expect(open.size, 'places with the database steps open').toBe(1);
+        });
+    }
+
+    for (const { width, scale } of [
+        { width: 390, scale: 1 },
+        { width: 320, scale: 2 },
+    ]) {
+        test(`keeps the result's place as tall from step 1 as at the end, at ${String(width)} pixels and ${String(scale * 100)}% text`, async ({
+            page,
+        }) => {
+            await openAt(page, '.', width, scale);
+            const race = raceOf(page);
+            const place = race.locator('.dk-actions + .held');
+            for (const name of ['Without protection', 'With protection']) {
+                await race.getByRole('radio', { name: new RegExp(`^${name}`) }).check();
+                await expect(
+                    race.getByText('The result shows here after the last step.')
+                ).toBeVisible();
+                const start = await place.boundingBox();
+                await stepToTheEnd(page);
+                await expect(race.getByRole('status')).not.toBeEmpty();
+                const end = await place.boundingBox();
+                expect(end?.height).toBe(start?.height);
+            }
+        });
+    }
+
+    test('keeps "Start over" in view as the result goes in, at 320 pixels and twice the text', async ({
+        page,
+    }) => {
+        await openAt(page, '.', 320, 2);
+        const race = raceOf(page);
+        const next = race.getByRole('button', { name: 'Next step' });
+        await next.focus();
+        for (let step = 0; step < 8 && (await next.isEnabled()); step += 1) {
+            await page.keyboard.press('Enter');
+        }
+        const startOver = race.getByRole('button', { name: 'Start over' });
+        await expect(startOver).toBeFocused();
+        await expect(race.getByRole('status')).not.toBeEmpty();
+        await expect(startOver).toBeInViewport({ ratio: 1 });
+    });
+
+    test('brings "Start over" and the result under it into view as the race ends on a phone', async ({
+        page,
+    }) => {
+        await openAt(page, '.', 390, 1);
+        await page.setViewportSize({ width: 390, height: 664 });
+        const race = raceOf(page);
+        await page.evaluate("document.getElementById('race').scrollIntoView()");
+        const next = race.getByRole('button', { name: 'Next step' });
+        await next.focus();
+        for (let step = 0; step < 8 && (await next.isEnabled()); step += 1) {
+            await page.keyboard.press('Enter');
+        }
+        const startOver = race.getByRole('button', { name: 'Start over' });
+        const result = race.getByRole('status');
+        await expect(startOver).toBeFocused();
+        await expect(result).not.toBeEmpty();
+        await expect(startOver).toBeInViewport({ ratio: 1 });
+        await expect(result).toBeInViewport({ ratio: 1 });
+        expect((await below(page, result)).top).toBeGreaterThan(
+            (await below(page, startOver)).bottom
+        );
+    });
 });

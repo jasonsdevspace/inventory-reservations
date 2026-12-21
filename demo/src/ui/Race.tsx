@@ -1,70 +1,156 @@
-import { Button, Callout, useFocusAfterDraw } from '@jasonsdevspace/design-kit/react';
-import { useRef, useState } from 'react';
+import { Button, Callout, ChoiceField, useFocusAfterDraw } from '@jasonsdevspace/design-kit/react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { REPO_URL } from './Portfolio.js';
-import { type Buyer, type BuyerState, RACES, type Strategy } from './race-script.js';
+import { type Buyer, type BuyerState, RACES, type Step, type Strategy } from './race-script.js';
 
-const STRATEGIES: readonly { id: Strategy; name: string; summary: string }[] = [
-    { id: 'none', name: 'No protection', summary: 'Kept in the service to prove the bug is real.' },
-    {
-        id: 'row_lock',
-        name: 'Row lock',
-        summary: 'The default. Orders for a product wait in line.',
-    },
-    {
-        id: 'serializable',
-        name: 'Serializable',
-        summary: 'Nothing waits. Postgres aborts the loser, and the store retries it.',
-    },
-];
+/** The two protections, which "Compare another approach" picks between. */
+type Protection = Exclude<Strategy, 'none'>;
+
+const SHOPPERS = ['A', 'B'] as const satisfies readonly Buyer[];
 
 const describeState = (state: BuyerState): string => {
     switch (state.kind) {
         case 'idle':
             return 'Has not started';
         case 'reading':
-            return `Sees ${state.sees} available`;
+            return `Sees ${String(state.sees)} left`;
         case 'waiting':
-            return 'Waiting for the lock';
+            return 'Waiting in line';
         case 'committed':
             return 'Order placed';
         case 'aborted':
-            return 'Aborted by Postgres';
+            return 'Order stopped';
         case 'refused':
-            return state.rejection.kind === 'insufficient_salable'
-                ? `Refused: ${state.rejection.available} available`
-                : 'Refused';
+            return state.rejection.kind === 'insufficient_salable' ? 'Told it is gone' : 'Told no';
     }
 };
 
+/** A ledger entry in words, such as "Shopper A, -1", from the order it belongs to. */
+const describeEntry = (orderId: string, quantity: number) =>
+    `Shopper ${orderId.replace(/^order-/, '')}, ${String(quantity)}`;
+
+const stepCount = (step: Step, index: number, total: number) =>
+    `Step ${String(index + 1)} of ${String(total)}, shopper ${step.actor}`;
+
+/** What the race says when it ends, with the figures the race computed. */
+const verdictOf = (strategy: Strategy) => {
+    const race = RACES[strategy];
+    return race.accepted > 1
+        ? {
+              tone: 'danger' as const,
+              word: 'Error:',
+              says: `Sold twice. The store took ${String(race.accepted)} orders for 1 item, so its stock now stands at ${String(race.finalAvailable)}. One shopper was promised an item that does not exist.`,
+          }
+        : {
+              tone: 'success' as const,
+              word: 'Success:',
+              says: 'Sold once. One shopper got the item, and the other was told it is gone.',
+          };
+};
+
+const VERDICTS = [verdictOf('none'), verdictOf('row_lock')];
+// Step 1's words are the shortest of each race, so the steps after it are the ones whose room is
+// kept, and step 1's count is on the page once.
+const ALL_STEPS = Object.values(RACES).flatMap((race) =>
+    race.steps
+        .map((step, index) => ({ step, index, total: race.steps.length }))
+        .filter(({ index }) => index > 0)
+);
+const ALL_SQL = [
+    ...new Set(Object.values(RACES).flatMap((race) => race.steps.map((step) => step.sql))),
+];
+const FULL_LEDGER = RACES.none.steps.at(-1)?.ledger ?? [];
+const ALL_STATES = [
+    ...new Set(
+        Object.values(RACES).flatMap((race) =>
+            race.steps.flatMap((step) =>
+                SHOPPERS.map((shopper) => describeState(step.buyers[shopper]))
+            )
+        )
+    ),
+];
+
 /**
- * Two buyers, one unit, one step at a time, under each strategy.
+ * A copy that keeps the room of a part that changes, hidden and inert, as design-kit's
+ * `dk-room-copy` is written. Each copy stands in the same grid cell as the part, so the cell is as
+ * tall as the tallest of them at every width and text size, and nothing below moves as the part
+ * changes.
+ */
+const RoomCopy = ({ children }: { readonly children: ReactNode }) => (
+    <div className="dk-room-copy" aria-hidden="true" inert>
+        {children}
+    </div>
+);
+
+const LedgerLines = ({ entries }: { readonly entries: Step['ledger'] }) =>
+    entries.length === 0 ? (
+        <p>Each order adds a line here.</p>
+    ) : (
+        <ul>
+            {entries.map((entry, position) => (
+                <li key={position}>
+                    {describeEntry('orderId' in entry ? entry.orderId : '', entry.quantity)}
+                </li>
+            ))}
+        </ul>
+    );
+
+/**
+ * Two shoppers, one item, one step at a time, without protection and with it.
  *
  * Needs no database, so it renders while Postgres is still starting.
  */
 export const Race = () => {
-    const [strategy, setStrategy] = useState<Strategy>('none');
+    const [guarded, setGuarded] = useState(false);
+    const [protection, setProtection] = useState<Protection>('row_lock');
     const [index, setIndex] = useState(0);
+    const strategy: Strategy = guarded ? protection : 'none';
     const race = RACES[strategy];
     const step = race.steps[index];
     const last = race.steps.length - 1;
     const finished = index === last;
+    const verdict = verdictOf(strategy);
     const startOver = useRef<HTMLButtonElement>(null);
     const nextStep = useRef<HTMLButtonElement>(null);
+    const result = useRef<HTMLDivElement>(null);
+    const reveal = useRef(false);
     const focusAfterDraw = useFocusAfterDraw();
 
-    const choose = (next: Strategy) => {
-        setStrategy(next);
+    // "With protection" runs the protection last picked, so the choice inside "Compare another
+    // approach" always shows what runs, and none of it is checked while nothing protects the race.
+    const choose = (on: boolean, picked: Protection = protection) => {
+        setGuarded(on);
+        setProtection(picked);
         setIndex(0);
     };
 
     // The last step marks "Next step" off, so focus goes on to "Start over", where the visitor
-    // carries on. The verdict is a live callout, which is never given focus.
+    // carries on. The verdict is a live callout, which is never given focus. Focus lands without
+    // scrolling, since the page scrolls once itself, below.
     const advance = () => {
         const next = index + 1;
         setIndex(next);
-        if (next === last) focusAfterDraw(() => startOver.current);
+        if (next === last) {
+            reveal.current = true;
+            focusAfterDraw(() => startOver.current, { preventScroll: true });
+        }
     };
+
+    // The result's place sits under "Start over" and keeps its room from step 1, so its height is
+    // known before the words go in. Both are brought into view where they fit on the screen, and
+    // "Start over" alone where they do not, so focus is never left out of sight.
+    useEffect(() => {
+        if (!reveal.current) return;
+        reveal.current = false;
+        const button = startOver.current;
+        const place = result.current;
+        if (!button || !place) return;
+        button.scrollIntoView({ block: 'nearest' });
+        const room = window.visualViewport?.height ?? window.innerHeight;
+        const span = place.getBoundingClientRect().bottom - button.getBoundingClientRect().top;
+        if (span <= room) place.scrollIntoView({ block: 'nearest' });
+    }, [index]);
 
     // Step 1 marks "Back" and "Start over" off, so a press that returns there sends focus on to
     // "Next step" rather than leaving it on a control that is off.
@@ -78,83 +164,104 @@ export const Race = () => {
     return (
         <section className="dk-panel" id="race" tabIndex={-1} aria-labelledby="race-title">
             <h2 className="dk-panel-title" id="race-title">
-                Two buyers, one unit
+                Two shoppers, one item
             </h2>
             <p className="dk-note">
-                The whole service exists for this moment. Press a strategy and step through what
-                each buyer's transaction does. Every decision is made by the service's own code,
-                from exactly what that buyer read.
+                Both shoppers order the last item at once. Press "Next step" to see what the store
+                does. Its own ordering code decides each order.
             </p>
 
-            <div className="dk-actions" role="group" aria-label="Concurrency strategy">
-                {STRATEGIES.map((option) => (
-                    <Button
-                        key={option.id}
-                        pressed={option.id === strategy}
-                        onClick={() => choose(option.id)}
-                    >
-                        {option.name}
-                    </Button>
-                ))}
-            </div>
-            <p className="dk-note">
-                {STRATEGIES.find((option) => option.id === strategy)?.summary}
-            </p>
+            <ChoiceField
+                label="How the store takes orders"
+                name="race-guard"
+                choices={[
+                    {
+                        value: 'none',
+                        label: 'Without protection',
+                        hint: 'so both shoppers can be told yes',
+                        checked: !guarded,
+                        onChange: () => choose(false),
+                    },
+                    {
+                        value: 'guarded',
+                        label: 'With protection',
+                        hint: 'so exactly one shopper gets the item',
+                        checked: guarded,
+                        onChange: () => choose(true),
+                    },
+                ]}
+            />
 
             <div className="lanes">
-                {(['A', 'B'] as const satisfies readonly Buyer[]).map((buyer) => (
+                {SHOPPERS.map((shopper) => (
                     <div
-                        key={buyer}
-                        className={`lane ${step.buyers[buyer].kind}${step.actor === buyer ? ' active' : ''}`}
+                        key={shopper}
+                        className={`lane ${step.buyers[shopper].kind}${step.actor === shopper ? ' active' : ''}`}
                     >
-                        <h3>Buyer {buyer}</h3>
-                        <p>{describeState(step.buyers[buyer])}</p>
+                        <h3>Shopper {shopper}</h3>
+                        <div className="held">
+                            {ALL_STATES.map((state) => (
+                                <RoomCopy key={state}>
+                                    <p>{state}</p>
+                                </RoomCopy>
+                            ))}
+                            <p>{describeState(step.buyers[shopper])}</p>
+                        </div>
                     </div>
                 ))}
                 <div className="lane ledger-lane">
                     <h3>The ledger</h3>
-                    {step.ledger.length === 0 ? (
-                        <p>No entries yet</p>
-                    ) : (
-                        <ul>
-                            {step.ledger.map((entry, position) => (
-                                <li key={position}>
-                                    <code>
-                                        {'orderId' in entry ? entry.orderId : ''} {entry.quantity}
-                                    </code>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
+                    <div className="held">
+                        <RoomCopy>
+                            <LedgerLines entries={FULL_LEDGER} />
+                        </RoomCopy>
+                        <LedgerLines entries={step.ledger} />
+                    </div>
                 </div>
             </div>
 
-            <div className="step" aria-live="polite">
-                <p className="dk-note">
-                    Step {index + 1} of {race.steps.length}, buyer {step.actor}
-                </p>
-                <p>{step.says}</p>
-                <pre>{step.sql}</pre>
+            <div className="held">
+                {ALL_STEPS.map(({ step: copy, index: at, total }, position) => (
+                    <RoomCopy key={position}>
+                        <div className="step-words">
+                            <p className="dk-note">{stepCount(copy, at, total)}</p>
+                            <p>{copy.says}</p>
+                        </div>
+                    </RoomCopy>
+                ))}
+                <div className="step-words" aria-live="polite">
+                    <p className="dk-note">{stepCount(step, index, race.steps.length)}</p>
+                    <p>{step.says}</p>
+                </div>
             </div>
 
-            {finished &&
-                (race.accepted > 1 ? (
-                    <Callout tone="danger" live="status">
-                        Oversold. {race.accepted} orders were accepted for one unit, and available
-                        stock is now {race.finalAvailable}.
-                    </Callout>
-                ) : (
-                    <Callout tone="success" live="status">
-                        Sold exactly once. One order was accepted and the other buyer was told
-                        nothing is left.
-                    </Callout>
-                ))}
+            <details>
+                <summary id="race-sql-title">Show the database steps</summary>
+                <div className="held">
+                    {ALL_SQL.map((sql) => (
+                        <RoomCopy key={sql}>
+                            <pre className="dk-code">
+                                <code>{sql}</code>
+                            </pre>
+                        </RoomCopy>
+                    ))}
+                    <pre
+                        className="dk-code"
+                        role="region"
+                        aria-labelledby="race-sql-title"
+                        tabIndex={0}
+                        translate="no"
+                    >
+                        <code>{step.sql}</code>
+                    </pre>
+                </div>
+            </details>
 
             <div className="dk-actions">
                 <Button off={index === 0} onClick={() => goTo(index - 1)}>
                     Back
                 </Button>
-                <Button ref={nextStep} off={finished} onClick={advance}>
+                <Button ref={nextStep} accent off={finished} onClick={advance}>
                     Next step
                 </Button>
                 <Button ref={startOver} off={index === 0} onClick={() => goTo(0)}>
@@ -162,12 +269,56 @@ export const Race = () => {
                 </Button>
             </div>
 
+            <div className="held" ref={result}>
+                {VERDICTS.map(({ tone, word, says }) => (
+                    <RoomCopy key={tone}>
+                        <div className={`dk-callout dk-callout-${tone}`}>
+                            <div className="dk-callout-body">
+                                <span className="dk-visually-hidden">{word}</span> {says}
+                            </div>
+                        </div>
+                    </RoomCopy>
+                ))}
+                {finished ? (
+                    <Callout tone={verdict.tone} live="status">
+                        {verdict.says}
+                    </Callout>
+                ) : (
+                    <p className="race-prompt">The result shows here after the last step.</p>
+                )}
+            </div>
+
+            <details>
+                <summary>Compare another approach</summary>
+                <ChoiceField
+                    label="How the protection works"
+                    name="race-protection"
+                    choices={[
+                        {
+                            value: 'row_lock',
+                            label: 'Take turns',
+                            hint: "with a row lock, the store's default, so orders wait in line",
+                            checked: guarded && protection === 'row_lock',
+                            onChange: () => choose(true, 'row_lock'),
+                        },
+                        {
+                            value: 'serializable',
+                            label: 'Retry on a clash',
+                            hint: "with serializable, the database's strictest setting, so nothing waits and the store tries the stopped order again",
+                            checked: guarded && protection === 'serializable',
+                            onChange: () => choose(true, 'serializable'),
+                        },
+                    ]}
+                />
+            </details>
+
             <p className="dk-note">
-                Postgres in this page has a single connection, so this walks through the race rather
-                than running it. The real race runs against Postgres in the{' '}
-                <a href={`${REPO_URL}/blob/main/src/postgres/store/store.test.ts`}>test suite</a> on
-                every change, twelve buyers at once, with a guard that fails if the unprotected
-                strategy ever stops overselling.
+                The database in this page does one thing at a time, so here the race goes one step
+                at a time rather than all at once. The full race runs in the{' '}
+                <a href={`${REPO_URL}/blob/main/src/postgres/store/store.test.ts`}>tests</a> on
+                every change, with twelve shoppers at once against a real database. The tests also
+                fail if the store without protection ever stops selling twice, which shows they can
+                still catch the problem.
             </p>
         </section>
     );

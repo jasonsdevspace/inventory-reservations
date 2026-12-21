@@ -115,34 +115,34 @@ test('draws the strip on a phone in rows of links 16px apart', async ({ page, is
     }
 });
 
-test('walks the race to its end: oversold without protection, sold once with a lock', async ({
+test('walks the race to its end: sold twice without protection, sold once with it', async ({
     page,
 }) => {
     await visit(page);
-    const race = page.getByRole('region', { name: 'Two buyers, one unit' });
-    await expect(race.getByText(/^Step 1 of \d+, buyer A$/)).toBeVisible();
-    await expect(race.getByRole('button', { name: 'No protection' })).toHaveAttribute(
-        'aria-pressed',
-        'true'
-    );
+    const race = page.getByRole('region', { name: 'Two shoppers, one item' });
+    await expect(race.getByText(/^Step 1 of \d+, shopper A$/)).toBeVisible();
+    await expect(race.getByRole('radio', { name: /^Without protection/ })).toBeChecked();
 
     await stepToTheEnd(page);
-    await expect(race.getByText('Order placed')).toHaveCount(2);
-    await expect(race).toContainText(
-        'Oversold. 2 orders were accepted for one unit, and available stock is now -1.'
+    // Each lane keeps the room of every state it can show in hidden copies, so only what is drawn
+    // counts.
+    const drawn = (words: string) => race.getByText(words).filter({ visible: true });
+    await expect(drawn('Order placed')).toHaveCount(2);
+    await expect(race.getByRole('status')).toHaveText(
+        'Error: Sold twice. The store took 2 orders for 1 item, so its stock now stands at -1. One shopper was promised an item that does not exist.'
     );
 
-    await race.getByRole('button', { name: 'Row lock' }).click();
-    await expect(race.getByText(/^Step 1 of \d+, buyer A$/)).toBeVisible();
+    await race.getByRole('radio', { name: /^With protection/ }).check();
+    await expect(race.getByText(/^Step 1 of \d+, shopper A$/)).toBeVisible();
     await stepToTheEnd(page);
-    await expect(race.getByText('Order placed')).toHaveCount(1);
-    await expect(race.getByText('Refused: 0 available')).toBeVisible();
-    await expect(race).toContainText(
-        'Sold exactly once. One order was accepted and the other buyer was told nothing is left.'
+    await expect(drawn('Order placed')).toHaveCount(1);
+    await expect(drawn('Told it is gone')).toHaveCount(1);
+    await expect(race.getByRole('status')).toHaveText(
+        'Success: Sold once. One shopper got the item, and the other was told it is gone.'
     );
 
     await race.getByRole('button', { name: 'Start over' }).click();
-    await expect(race.getByText(/^Step 1 of \d+, buyer A$/)).toBeVisible();
+    await expect(race.getByText(/^Step 1 of \d+, shopper A$/)).toBeVisible();
 });
 
 /**
@@ -171,19 +171,19 @@ const recordAnnouncements = (page: Page) =>
 const announcements = (page: Page) => page.evaluate<string[]>('window.heard');
 
 for (const { strategy, verdict } of [
-    { strategy: 'No protection', verdict: /^Error: Oversold\. 2 orders were accepted/ },
-    { strategy: 'Row lock', verdict: /^Success: Sold exactly once\./ },
+    { strategy: 'Without protection', verdict: /^Error: Sold twice\. The store took 2 orders/ },
+    { strategy: 'With protection', verdict: /^Success: Sold once\./ },
 ]) {
     test(`announces the race's verdict once when it ends with ${strategy}`, async ({ page }) => {
         await recordAnnouncements(page);
         await visit(page);
-        const race = page.getByRole('region', { name: 'Two buyers, one unit' });
-        await race.getByRole('button', { name: strategy }).click();
-        await expect(race.getByText(/^Step 1 of \d+, buyer A$/)).toBeVisible();
+        const race = page.getByRole('region', { name: 'Two shoppers, one item' });
+        await race.getByRole('radio', { name: new RegExp(`^${strategy}`) }).check();
+        await expect(race.getByText(/^Step 1 of \d+, shopper A$/)).toBeVisible();
         await stepToTheEnd(page);
 
         const verdicts = async () =>
-            (await announcements(page)).filter((words) => /Oversold|Sold exactly once/.test(words));
+            (await announcements(page)).filter((words) => /Sold twice|Sold once/.test(words));
         await expect.poll(verdicts).toHaveLength(1);
         // The callout puts its words in a tenth of a second after it mounts, so half a second
         // later is past any second time they could be put in.
@@ -196,7 +196,7 @@ for (const { strategy, verdict } of [
 
 test('moves focus to "Start over" when the race ends, stepped by keyboard', async ({ page }) => {
     await visit(page);
-    const race = page.getByRole('region', { name: 'Two buyers, one unit' });
+    const race = page.getByRole('region', { name: 'Two shoppers, one item' });
     const next = race.getByRole('button', { name: 'Next step' });
     await next.focus();
     // Bounded as stepToTheEnd is. Enter presses whatever has focus, as a visitor's key would, so
@@ -219,15 +219,112 @@ for (const { pressed, steps } of [
         page,
     }) => {
         await visit(page);
-        const race = page.getByRole('region', { name: 'Two buyers, one unit' });
+        const race = page.getByRole('region', { name: 'Two shoppers, one item' });
         const next = race.getByRole('button', { name: 'Next step' });
         for (let step = 0; step < steps; step += 1) await next.click();
         await race.getByRole('button', { name: pressed }).focus();
         await page.keyboard.press('Enter');
-        await expect(race.getByText(/^Step 1 of \d+, buyer A$/)).toBeVisible();
+        await expect(race.getByText(/^Step 1 of \d+, shopper A$/)).toBeVisible();
         await expect(next).toBeFocused();
     });
 }
+
+/**
+ * Records, in order, the words each live region gains and where focus is as they go in, so the
+ * order a screen reader meets them in can be read back. Written as text, as the recorder above is.
+ */
+const recordSpeechOrder = (page: Page) =>
+    page.addInitScript(`
+        const said = [];
+        const before = new Map();
+        const live =
+            '[aria-live]:not([aria-live="off"]), [role="status"], [role="alert"], [role="log"]';
+        new MutationObserver(() => {
+            for (const region of document.querySelectorAll(live)) {
+                const words = (region.textContent ?? '').replace(/\\s+/g, ' ').trim();
+                const was = before.get(region);
+                if (was !== undefined && was !== words && words !== '') {
+                    const focused = (document.activeElement?.textContent ?? '').trim();
+                    said.push({ words, focused });
+                }
+                before.set(region, words);
+            }
+        }).observe(document, { childList: true, subtree: true, characterData: true });
+        window.said = said;
+    `);
+
+test('reads the last step, then "Start over", then the result, and reads it again on a second run', async ({
+    page,
+}) => {
+    await recordSpeechOrder(page);
+    await visit(page);
+    const race = page.getByRole('region', { name: 'Two shoppers, one item' });
+    const said = () => page.evaluate<{ words: string; focused: string }[]>('window.said');
+    const run = async () => {
+        const from = (await said()).length;
+        await stepToTheEnd(page);
+        await expect
+            .poll(async () =>
+                (await said()).slice(from).some(({ words }) => /Sold twice/.test(words))
+            )
+            .toBe(true);
+        return (await said()).slice(from);
+    };
+
+    const first = await run();
+    const verdictAt = first.findIndex(({ words }) => /Sold twice/.test(words));
+    expect(first[verdictAt - 1]?.words).toMatch(/^Step 4 of 4, shopper B\s*Shopper B orders too\./);
+    expect(first[verdictAt]?.focused).toBe('Start over');
+    expect(first.filter(({ words }) => /Sold twice/.test(words))).toHaveLength(1);
+
+    await race.getByRole('button', { name: 'Start over' }).click();
+    const second = await run();
+    expect(second.filter(({ words }) => /Sold twice/.test(words))).toHaveLength(1);
+});
+
+test('keeps the database steps behind their disclosure until it is opened', async ({ page }) => {
+    await visit(page);
+    const race = page.getByRole('region', { name: 'Two shoppers, one item' });
+    const sql = race.getByRole('region', { name: 'Show the database steps' });
+    await expect(race.getByText(/^Step 1 of \d+, shopper A$/)).toBeVisible();
+    await expect(sql).toBeHidden();
+    await race.getByText('Show the database steps').click();
+    await expect(sql).toBeVisible();
+    await expect(sql).toContainText("select physical from stock where sku = 'LAST-ONE';");
+    // It stays open as the race steps on.
+    await race.getByRole('button', { name: 'Next step' }).click();
+    await expect(sql).toBeVisible();
+});
+
+test('compares another approach, whose choice always shows the protection that runs', async ({
+    page,
+}) => {
+    await visit(page);
+    const race = page.getByRole('region', { name: 'Two shoppers, one item' });
+    const choice = (name: string) => race.getByRole('radio', { name: new RegExp(`^${name}`) });
+    await race.getByText('Compare another approach').click();
+    // Nothing protects the race at first, so neither protection is checked.
+    await expect(choice('Without protection')).toBeChecked();
+    await expect(choice('Take turns')).not.toBeChecked();
+    await expect(choice('Retry on a clash')).not.toBeChecked();
+
+    await choice('Retry on a clash').check();
+    await expect(choice('With protection')).toBeChecked();
+    await expect(race.getByText(/^Step 1 of 6, shopper A$/)).toBeVisible();
+    await stepToTheEnd(page);
+    await expect(
+        race.getByText(/^Step 6 of 6, shopper B$/).filter({ visible: true })
+    ).toBeVisible();
+    await expect(race.getByRole('status')).toHaveText(/^Success: Sold once\./);
+
+    await choice('Without protection').check();
+    await expect(choice('Retry on a clash')).not.toBeChecked();
+    await expect(race.getByText(/^Step 1 of 4, shopper A$/)).toBeVisible();
+    // "With protection" brings back the protection last picked.
+    await choice('With protection').check();
+    await expect(choice('Retry on a clash')).toBeChecked();
+    await expect(race.getByText(/^Step 1 of 6, shopper A$/)).toBeVisible();
+});
 
 test('places an order for Acme, switches to Globex, and still has no audit findings', async ({
     page,

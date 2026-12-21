@@ -143,7 +143,7 @@ for (const theme of THEMES) {
 
     test(`draws a button that is off in its own colors in the ${theme} theme`, async ({ page }) => {
         await visitIn(page, theme);
-        const race = page.getByRole('region', { name: 'Two buyers, one unit' });
+        const race = page.getByRole('region', { name: 'Two shoppers, one item' });
         const next = race.getByRole('button', { name: 'Next step' });
         for (let step = 0; step < 8 && (await next.isEnabled()); step += 1) await next.click();
         await expect(next).toHaveAttribute('aria-disabled', 'true');
