@@ -227,6 +227,12 @@ describe('a query in the copy', () => {
             ],
             'select pg_temp.f(1)',
         ],
+        ['lost its rows', ["set client_encoding = 'LATIN1'"], 'select chr(233)'],
+        [
+            'lost its column names',
+            ['create temp view named as select 1 as "名"', "set client_encoding = 'LATIN1'"],
+            'select * from named',
+        ],
     ])('says the copy failed when an answer %s, and answers the next', async (_, first, broken) => {
         for (const text of first) await run(copy, text);
         expect(await run(copy, broken)).toMatchObject({ kind: 'ended', by: 'failed' });

@@ -83,7 +83,7 @@ The page never reads a statement from its address and never writes one there.
 - The limits are the page's own. The service has a five second limit on a statement too, which
   Postgres enforces there and cannot in a browser.
 - A write that gives back more than 100 rows is reported as rows found and not as rows changed,
-  since it was stopped at the limit and Postgres gives no count by then.
+  since its answer was stopped at the limit and Postgres gives no count by then.
 
 ## How it is tested
 

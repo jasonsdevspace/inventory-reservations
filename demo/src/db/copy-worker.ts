@@ -149,14 +149,15 @@ const refusalFrom = (error: unknown) => {
 const ENDS = ['commandComplete', 'portalSuspended', 'emptyQuery'];
 
 /**
- * Whether Postgres took the statement, ran it and was ready for another. A database that broke, or
- * whose messages can no longer be read, can go quiet without an error, which must never pass for an
- * answer with no rows.
+ * Whether Postgres took the statement, said what it gives, ran it and was ready for another. A
+ * database that broke, or whose messages can no longer be read, can go quiet without an error,
+ * which must never pass for an answer with no rows.
  */
 const finished = (messages: readonly Message[]) => {
     const names = new Set(messages.map(({ name }) => name));
     return (
         names.has('parseComplete') &&
+        (names.has('rowDescription') || names.has('noData')) &&
         names.has('readyForQuery') &&
         ENDS.some((name) => names.has(name))
     );
