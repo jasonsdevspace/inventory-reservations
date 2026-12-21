@@ -163,7 +163,7 @@ const launchChrome = async (attempts = 3) => {
     ];
     for (let attempt = 1; ; attempt += 1) {
         try {
-            // The Chromium the browser tests installed, so both checks use one browser
+            // The Chromium Playwright installs, so the audit and the browser tests use one version
             // and a machine without Chrome can run this.
             return await launch({ chromePath: chromium.executablePath(), chromeFlags });
         } catch (error) {
