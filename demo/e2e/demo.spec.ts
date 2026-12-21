@@ -20,12 +20,12 @@ const audit = async (page: Page) => {
 const visit = (page: Page) => page.goto('.');
 
 // Postgres starts in the page, which takes a few seconds, and the live
-// section replaces the starting card once it has. The product panel
+// section replaces the starting card once it has. The item's panel
 // arrives with the first read of the inventory, a moment later, so it is
 // the signal that the page is ready to be used.
 const ready = async (page: Page) => {
-    const live = page.getByRole('region', { name: 'Run the service' });
-    await expect(live.getByRole('region', { name: 'Working with DEMO-1' })).toBeVisible({
+    const live = page.getByRole('region', { name: 'Try it yourself' });
+    await expect(live.getByRole('region', { name: 'The last item' })).toBeVisible({
         timeout: 60_000,
     });
     return live;
@@ -229,48 +229,125 @@ for (const { pressed, steps } of [
     });
 }
 
-test('places an order for Acme, switches to Globex, and still has no audit findings', async ({
-    page,
-}) => {
+test('places an order, switches to Globex, and still has no audit findings', async ({ page }) => {
     await visit(page);
     const live = await ready(page);
-    const merchant = (name: string) =>
-        live.getByRole('radiogroup', { name: 'Merchant' }).getByRole('radio', { name });
-    await expect(merchant('Acme Supply Co')).toBeChecked();
-    // A product's name as Playwright works it out: the choice's word, the comma only a screen reader
-    // reads, then the figure and the hint.
-    const product = (name: RegExp) =>
-        live.getByRole('radiogroup', { name: 'Product' }).getByRole('radio', { name });
-    await expect(product(/^DEMO-1\s*,\s*5 available of 5$/)).toBeChecked();
-    await expect(product(/^DEMO-COMMITTED\s*,\s*7 available of 10$/)).toBeVisible();
-
-    // Acme's DEMO-1 starts with an empty ledger: the header row and nothing else.
-    const ledger = live.getByRole('region', { name: 'Ledger' });
-    await expect(ledger.getByRole('row')).toHaveCount(1);
-
-    await live.getByRole('button', { name: 'Place an order' }).click();
+    // An item's name as Playwright works it out: the choice's word, the comma only a screen reader
+    // reads, then the figure and the hint, which ends in the item's code.
+    const item = (name: RegExp) =>
+        live.getByRole('radiogroup', { name: 'Choose an item' }).getByRole('radio', { name });
+    await expect(item(/^The last item\s*,\s*1 available of 1, code DEMO-SCARCE$/)).toBeChecked();
     await expect(
-        live.getByText('Order order-1 for 1: the store appended one entry.')
+        item(/^A partly ordered item\s*,\s*7 available of 10, code DEMO-COMMITTED$/)
     ).toBeVisible();
-    await expect(ledger.getByRole('row')).toHaveCount(2);
-    const entry = ledger.getByRole('row', { name: /order-1/ });
-    await expect(entry).toContainText('order_placed');
-    await expect(entry.getByRole('cell', { name: '-1', exact: true })).toBeVisible();
-    await expect(product(/^DEMO-1\s*,\s*4 available of 5$/)).toBeVisible();
-    await expect(live.getByText('order-1 has 1 reserved')).toBeVisible();
 
-    // The other merchant has its own DEMO-1, with its own stock and ledger.
-    await merchant('Globex Corporation').check();
-    await expect(merchant('Globex Corporation')).toBeChecked();
-    await expect(product(/^DEMO-1\s*,\s*11 available of 11$/)).toBeChecked();
-    await expect(product(/^DEMO-COMMITTED/)).toHaveCount(0);
-    await expect(ledger.getByRole('row')).toHaveCount(1);
+    // The history sits behind its summary, and the last item's starts empty: the header row alone.
+    const panel = live.getByRole('region', { name: 'The last item' });
+    await panel.getByText("The store's history for this item").click();
+    const history = live.getByRole('region', { name: "The store's history for this item" });
+    await expect(history.getByRole('row')).toHaveCount(1);
+
+    const place = live.getByRole('button', { name: 'Place an order' });
+    await place.click();
+    await expect(live.getByText('Order 1 went through, with 1 set aside for it.')).toBeVisible();
+    await expect(history.getByRole('row')).toHaveCount(2);
+    const entry = history.getByRole('row', { name: /Order 1/ });
+    await expect(entry).toContainText('Ordered');
+    await expect(entry).not.toContainText('order_placed');
+    await expect(entry.getByRole('cell', { name: '-1', exact: true })).toBeVisible();
+    await expect(item(/^The last item\s*,\s*0 available of 1/)).toBeVisible();
+    await expect(live.getByText('Order 1 has 1 set aside')).toBeVisible();
+
+    // The second order for the last item is refused, the first step's point.
+    await expect(place).not.toHaveAttribute('aria-disabled', 'true');
+    await place.click();
+    await expect(live.getByText('Order 2 was refused. None are left to sell.')).toBeVisible();
+
+    // The other store has its own stock and history, and opens on its own item.
+    await panel.getByText('More to try', { exact: true }).click();
+    const store = (name: string) =>
+        live.getByRole('radiogroup', { name: 'Store' }).getByRole('radio', { name });
+    await expect(store('Acme Supply Co')).toBeChecked();
+    await store('Globex Corporation').check();
+    await expect(store('Globex Corporation')).toBeChecked();
+    await expect(item(/^An item in stock\s*,\s*11 available of 11, code DEMO-1$/)).toBeChecked();
+    await expect(item(/^A partly ordered item/)).toHaveCount(0);
+    await expect(
+        live.getByRole('region', { name: "The store's history for this item" }).getByRole('row')
+    ).toHaveCount(1);
     await audit(page);
 
-    // Back at Acme, the order is still on the ledger.
-    await merchant('Acme Supply Co').check();
-    await expect(product(/^DEMO-1\s*,\s*4 available of 5$/)).toBeVisible();
-    await expect(ledger.getByRole('row', { name: /order-1/ })).toBeVisible();
+    // Back at Acme, the last item is chosen again, and the order is still in its history.
+    await store('Acme Supply Co').check();
+    await expect(item(/^The last item\s*,\s*0 available of 1/)).toBeChecked();
+    await expect(
+        live.getByRole('region', { name: "The store's history for this item" }).getByRole('row', {
+            name: /Order 1/,
+        })
+    ).toBeVisible();
+});
+
+/**
+ * Records each message a screen reader would read as it arrives: the words of every element added
+ * inside a live region, one message for each. A message added twice with the same words is two
+ * messages, and the words of a region present from the start are not recorded.
+ */
+const recordMessages = (page: Page) =>
+    page.addInitScript(`
+        const messages = [];
+        const live =
+            '[aria-live]:not([aria-live="off"]), [role="status"], [role="alert"], [role="log"]';
+        new MutationObserver((records) => {
+            for (const record of records) {
+                const region = record.target.closest?.(live);
+                if (!region) continue;
+                for (const node of record.addedNodes) {
+                    const words = (node.textContent ?? '').replace(/\\s+/g, ' ').trim();
+                    if (words !== '') messages.push(words);
+                }
+            }
+        }).observe(document, { childList: true, subtree: true });
+        window.messages = messages;
+    `);
+
+const messages = (page: Page) => page.evaluate<string[]>('window.messages');
+
+test('reads each answer once as its own message, a repeated one again, and no details', async ({
+    page,
+}) => {
+    await recordMessages(page);
+    await visit(page);
+    const live = await ready(page);
+    const place = live.getByRole('button', { name: 'Place an order' });
+    const answers = live.getByRole('list', { name: 'Answers' }).getByRole('listitem');
+    // Each press waits for the last answer to be said and the button to be free again, as a
+    // listener who waits to hear it would. Words said in quicker succession take one another's
+    // place before they are read.
+    const press = async (button: Locator, heard: number) => {
+        await button.click();
+        await expect.poll(async () => (await messages(page)).length).toBe(heard);
+        await expect(button).not.toHaveAttribute('aria-disabled', 'true');
+    };
+    await press(place, 1);
+    await press(place, 2);
+
+    // Order 2 was refused, so sending it again with its receipt gives the same answer, twice.
+    await live.getByText('More to try', { exact: true }).click();
+    const retry = live.getByRole('button', { name: 'Retry the last order' });
+    await press(retry, 3);
+    await press(retry, 4);
+    await expect(answers).toHaveCount(4);
+
+    const again =
+        'Refused: Order 2 was sent again with the same receipt. The store placed nothing new and gave the first answer back. It was refused again. None are left to sell.';
+    await expect
+        .poll(() => messages(page))
+        .toEqual([
+            'Success: Order 1 went through, with 1 set aside for it.',
+            'Order 2 was refused. None are left to sell.',
+            again,
+            again,
+        ]);
 });
 
 test('the explainer reads without the database, audits clean, and lands a reader on a late section', async ({

@@ -34,12 +34,12 @@ test('the demo, the explainer and the not-found page run within their policy', a
     );
     // The page may connect to Plausible for the visit counts, and to no other origin.
     await expect(policy).toHaveAttribute('content', /connect-src 'self' https:\/\/plausible\.io;/);
-    const live = page.getByRole('region', { name: 'Run the service' });
-    await expect(live.getByRole('region', { name: 'Working with DEMO-1' })).toBeVisible({
+    const live = page.getByRole('region', { name: 'Try it yourself' });
+    await expect(live.getByRole('region', { name: 'The last item' })).toBeVisible({
         timeout: 60_000,
     });
     await live.getByRole('button', { name: 'Place an order' }).click();
-    await expect(live.getByText(/^Success: Order order-1 for 1/)).toBeVisible();
+    await expect(live.getByText(/^Success: Order 1 went through/)).toBeVisible();
 
     for (const path of ['./about/', './404.html']) {
         await page.goto(path);
