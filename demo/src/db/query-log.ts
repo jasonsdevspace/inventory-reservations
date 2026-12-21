@@ -23,7 +23,18 @@ export interface LoggedPress {
     /** Which press it was, counted from the page's first. */
     readonly number: number;
     readonly title: string;
+    /** The sentence the page gave the visitor. */
+    readonly answer: string;
+    /** What the press failed with, where the page could not answer it. */
+    readonly thrown?: { readonly error: unknown };
     readonly statements: readonly LoggedStatement[];
+}
+
+/** What a press is listed under, and the sentence the page gives for each way it can end. */
+export interface PressWords<T> {
+    readonly title: string;
+    readonly answer: (result: T) => string;
+    readonly failed: string;
 }
 
 /** The presses kept, newest first, and how many older ones were dropped. */
@@ -86,14 +97,27 @@ export const createQueryLog = () => {
 
     return {
         /** Runs what a press asks for, and keeps every statement its watcher is told of. */
-        press: <T>(title: string, work: (watch: Watch) => Promise<T>): Promise<T> => {
+        press: <T>(
+            { title, answer, failed }: PressWords<T>,
+            work: (watch: Watch) => Promise<T>
+        ): Promise<T> => {
             const number = ++started;
+            let ending: Pick<LoggedPress, 'answer' | 'thrown'> = { answer: failed };
             return collect(
-                work,
+                async (watch) => {
+                    try {
+                        const result = await work(watch);
+                        ending = { answer: answer(result) };
+                        return result;
+                    } catch (error) {
+                        ending = { answer: failed, thrown: { error } };
+                        throw error;
+                    }
+                },
                 () => {
                     finished += 1;
                 },
-                (statements) => keep({ number, title, statements })
+                (statements) => keep({ number, title, ...ending, statements })
             );
         },
 
@@ -112,13 +136,13 @@ export const createQueryLog = () => {
             );
         },
 
-        /** The presses as they stand, the same object until one is added. */
+        /** The presses as they stand, the same object until one is added or a late statement joins one. */
         presses: () => presses,
 
         /** The page's own reads as they stand. Nothing is told when one is added. */
         ownReads: () => reads,
 
-        /** Calls back each time a press is added, and returns how to stop. */
+        /** Calls back as a press is added or a late statement joins one, and returns how to stop. */
         subscribe: (listener: () => void) => {
             listeners.add(listener);
             return () => {

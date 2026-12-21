@@ -1,20 +1,42 @@
 import type { LoggedPress, LoggedStatement } from '../db/query-log.js';
-import { messageOf, printed, replyOf, roleName, timeIn, written } from './tries.js';
+import {
+    dedent,
+    literal,
+    messageOf,
+    printed,
+    replyOf,
+    roleName,
+    timeIn,
+    written,
+} from './tries.js';
 
 /*
  * What "Show every query" says about a press, kept apart from the panel so each line of it is
  * tested without a page.
  */
 
-/** A press's first error: its badge, its sentence, and whether Postgres gave it. */
-export const faultOf = ({ statements }: Pick<LoggedPress, 'statements'>) => {
-    const failed = statements.find(({ error }) => error !== undefined);
-    if (!failed) return undefined;
-    const reply = replyOf(failed.error);
-    return reply
-        ? { badge: `Error ${reply.code}`, says: `Postgres said: ${reply.message}` }
-        : { badge: 'Error', says: `The page said: ${messageOf(failed.error)}` };
+/** Whose words an error is in, and what it said. */
+const saidBy = (error: unknown) => {
+    const reply = replyOf(error);
+    return reply ? `Postgres said: ${reply.message}` : `The page said: ${messageOf(error)}`;
 };
+
+/**
+ * What stopped a press the page could not answer. A statement that failed in a press the page did
+ * answer, such as a retry that meets its own receipt, is part of that answer and gives nothing here.
+ */
+export const faultOf = ({ thrown }: Pick<LoggedPress, 'thrown'>) => thrown && saidBy(thrown.error);
+
+/**
+ * The whole of each statement that only readies or ends a transaction. Matched from end to end, so
+ * a query that uses the clock inside a condition of its own is never taken for one.
+ */
+const HOUSEKEEPING =
+    /^(set role \w+|reset role|begin( isolation level [a-z ]+)?|commit|rollback|select set_config\([^()]*\)|select clock_timestamp\(\) as now)$/;
+
+/** The statements a press was made for, with any that failed, whatever it was. */
+export const mainOf = (statements: readonly LoggedStatement[]) =>
+    statements.filter(({ text, error }) => error !== undefined || !HOUSEKEEPING.test(text.trim()));
 
 const counted = (count: number) => `${String(count)} ${count === 1 ? 'row' : 'rows'}`;
 
@@ -29,16 +51,39 @@ export const answerOf = ({ text, count, row, affected = 0 }: LoggedStatement) =>
     return affected > 0 ? `${counted(affected)} written` : 'No rows';
 };
 
-/** A statement as the block draws it: what went, the error it met, and the comments after it. */
-export const linesOf = (statement: LoggedStatement) => {
-    const { role, opens, error, ms } = statement;
-    const reply = error === undefined ? undefined : replyOf(error);
+/** A statement as a block draws it: what went, then the error it met or the comments after it. */
+export interface Lines {
+    readonly sent: string;
+    readonly error?: string;
+    readonly after?: string;
+}
+
+const cameBack = (statement: LoggedStatement, time?: string): Omit<Lines, 'sent'> => {
+    const { error } = statement;
     const answer = error === undefined ? answerOf(statement) : undefined;
+    const reply = replyOf(error);
+    const after = [answer, time].filter((each) => each !== undefined).map((each) => `-- ${each}`);
+    return {
+        ...(error !== undefined && { error: reply ? printed(reply) : saidBy(error) }),
+        ...(after.length > 0 && { after: after.join('\n') }),
+    };
+};
+
+/** A main statement, with its values on one line and no time. */
+export const shortLines = (statement: LoggedStatement): Lines => {
+    const { text, values = [] } = statement;
+    const given = values.length > 0 ? `\n-- with ${values.map(literal).join(', ')}` : '';
+    return { sent: `${dedent(text)}${given}`, ...cameBack(statement) };
+};
+
+/**
+ * A statement in full: the role where its connection starts, each value on its own line, and its
+ * time, left out where the browser's clock measured nothing.
+ */
+export const fullLines = (statement: LoggedStatement): Lines => {
+    const { role, opens, ms } = statement;
     return {
         sent: `${opens ? `-- As ${role}, ${roleName(role)}\n` : ''}${written(statement)}`,
-        ...(error !== undefined && {
-            error: reply ? printed(reply) : `The page said: ${messageOf(error)}`,
-        }),
-        after: `${answer === undefined ? '' : `-- ${answer}\n`}-- ${timeIn(ms)}`,
+        ...cameBack(statement, ms > 0 ? timeIn(ms) : undefined),
     };
 };

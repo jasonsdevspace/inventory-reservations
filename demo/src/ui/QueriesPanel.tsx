@@ -1,13 +1,7 @@
 import { Fragment, memo, useId, useState, useSyncExternalStore } from 'react';
 
-import {
-    type LoggedPress,
-    type LoggedStatement,
-    type OwnReads,
-    PRESSES_KEPT,
-    type QueryLog,
-} from '../db/query-log.js';
-import { faultOf, linesOf } from './queries.js';
+import { type LoggedPress, type OwnReads, PRESSES_KEPT, type QueryLog } from '../db/query-log.js';
+import { faultOf, fullLines, type Lines, mainOf, shortLines } from './queries.js';
 import { rolesOf, timeIn, totalMs } from './tries.js';
 
 /**
@@ -28,12 +22,10 @@ export const QueriesPanel = ({ log }: { readonly log: QueryLog }) => {
                 </summary>
                 <div className="dk-stack">
                     <p className="dk-note">
-                        A query is one instruction to the database. This lists each press that sent
-                        some, newest first, with what it sent and what the database said. "Two
-                        shoppers, one item" sends none, and the queries that set the database up are
-                        not here.
+                        Each button you press in the store sends instructions, called queries, to
+                        the database in this page. Open a press to see what it sent and what came
+                        back.
                     </p>
-                    <Reads log={log} />
                     {kept.length === 0 ? (
                         <p>
                             No presses yet. Place an order under "Try it yourself", and what it
@@ -58,6 +50,7 @@ export const QueriesPanel = ({ log }: { readonly log: QueryLog }) => {
                                 : `${String(dropped)} older presses were dropped.`}
                         </p>
                     )}
+                    <Reads log={log} />
                 </div>
             </details>
         </section>
@@ -79,49 +72,73 @@ const Reads = ({ log }: { readonly log: QueryLog }) => {
             {held && held.times > 0 && (
                 <div className="dk-stack dk-stack-heading">
                     <p className="dk-note">
-                        The page reads every item again after a press that can change one, and once
-                        a second while a cart&apos;s minute runs down on the page. It had done that{' '}
-                        {held.times} {held.times === 1 ? 'time' : 'times'} when you opened this, and
-                        this is the latest.
+                        The page reads every item in the chosen store when it opens, when you choose
+                        a store, after a press that can change an item, and once a second while a
+                        cart&apos;s minute runs down on the page. It had done that {held.times}{' '}
+                        {held.times === 1 ? 'time' : 'times'} when you opened this, and this is the
+                        latest.
                     </p>
-                    <Sql statements={held.latest} summaryId={summaryId} />
+                    <Sql
+                        label="Latest read"
+                        summaryId={summaryId}
+                        lines={held.latest.map(fullLines)}
+                    />
                 </div>
             )}
         </details>
     );
 };
 
-/** One press, closed until someone wants it. Drawn once, since a press never changes. */
+/**
+ * One press, closed until someone wants it: the answer the page gave, then the statements it was
+ * made for, then all of them. Drawn again only when a late statement joins it.
+ */
 const Entry = memo(({ press }: { readonly press: LoggedPress }) => {
     const summaryId = useId();
-    const { number, title, statements } = press;
+    const { number, title, answer, statements } = press;
     const fault = faultOf(press);
+    const main = mainOf(statements);
+    const total = statements.length;
     return (
         <li>
             <details>
                 <summary id={summaryId}>
                     {number}. {title}
-                    {fault && (
-                        <>
-                            <span className="dk-visually-hidden">,</span>{' '}
-                            <span className="dk-badge">{fault.badge}</span>
-                        </>
-                    )}
                 </summary>
                 <div className="dk-stack dk-stack-heading">
-                    {fault && <p>{fault.says}</p>}
-                    <p className="dk-note">
-                        {statements.length} {statements.length === 1 ? 'statement' : 'statements'}{' '}
-                        as{' '}
-                        {rolesOf(statements).map(({ role, name }, index) => (
-                            <Fragment key={role}>
-                                {index > 0 && ', and as '}
-                                <code translate="no">{role}</code>, {name}
-                            </Fragment>
-                        ))}
-                        . Postgres answered {timeIn(totalMs(statements))}.
-                    </p>
-                    <Sql statements={statements} summaryId={summaryId} />
+                    <p>{answer}</p>
+                    {fault && <p>{fault}</p>}
+                    {main.length > 0 && (
+                        <Sql
+                            label="Main statements"
+                            summaryId={summaryId}
+                            lines={main.map(shortLines)}
+                        />
+                    )}
+                    <details>
+                        <summary>
+                            {total === 1
+                                ? 'Show the 1 statement, with its time'
+                                : `Show all ${String(total)} statements, with times`}
+                        </summary>
+                        <div className="dk-stack dk-stack-heading">
+                            <p className="dk-note">
+                                {total} {total === 1 ? 'statement' : 'statements'} as{' '}
+                                {rolesOf(statements).map(({ role, name }, index) => (
+                                    <Fragment key={role}>
+                                        {index > 0 && ', and as '}
+                                        <code translate="no">{role}</code>, {name}
+                                    </Fragment>
+                                ))}
+                                . Postgres answered {timeIn(totalMs(statements))}.
+                            </p>
+                            <Sql
+                                label="Every statement"
+                                summaryId={summaryId}
+                                lines={statements.map(fullLines)}
+                            />
+                        </div>
+                    </details>
                 </div>
             </details>
         </li>
@@ -130,15 +147,17 @@ const Entry = memo(({ press }: { readonly press: LoggedPress }) => {
 Entry.displayName = 'Entry';
 
 /**
- * Every statement in the order it went, with its answer under it. Named by its own label and its
- * summary, so the regions of two open entries never share a name.
+ * Statements in the order they went, each with what came back under it. Named by its own label and
+ * its summary, so no two blocks in the panel ever share a name.
  */
 const Sql = ({
-    statements,
+    label,
     summaryId,
+    lines,
 }: {
-    readonly statements: readonly LoggedStatement[];
+    readonly label: string;
     readonly summaryId: string;
+    readonly lines: readonly Lines[];
 }) => {
     const id = useId();
     return (
@@ -146,29 +165,25 @@ const Sql = ({
             className="dk-code"
             id={id}
             role="region"
-            aria-label="SQL sent"
+            aria-label={label}
             aria-labelledby={`${id} ${summaryId}`}
             tabIndex={0}
             translate="no"
         >
             <code>
-                {statements.map((statement, index) => {
-                    const { sent, error, after } = linesOf(statement);
-                    return (
-                        <Fragment key={index}>
-                            {index > 0 && '\n\n'}
-                            {sent}
-                            {'\n'}
-                            {error !== undefined && (
-                                <>
-                                    <strong>{error}</strong>
-                                    {'\n'}
-                                </>
-                            )}
-                            {after}
-                        </Fragment>
-                    );
-                })}
+                {lines.map(({ sent, error, after }, index) => (
+                    <Fragment key={index}>
+                        {index > 0 && '\n\n'}
+                        {sent}
+                        {error !== undefined && (
+                            <>
+                                {'\n'}
+                                <strong>{error}</strong>
+                            </>
+                        )}
+                        {after !== undefined && `\n${after}`}
+                    </Fragment>
+                ))}
             </code>
         </pre>
     );

@@ -124,8 +124,9 @@
                     Both see one left, both are told yes, and the store has sold something it does
                     not have. The history records that faithfully and does nothing to stop it. Here
                     orders for an item take turns, and the second one reads the first before it
-                    decides. "Show the database steps" shows, in short, what a store would send its
-                    database at each step, for anyone who wants it. The race itself sends nothing.
+                    decides. "Show the database steps" shows, in short, what would pass between a
+                    store and its database at each step, for anyone who wants it. The race itself
+                    sends nothing.
                     <a href="../#race"
                         >Press "Next step" to the end without protection, then choose "With
                         protection" and do it again.</a
@@ -223,12 +224,13 @@
                 </p>
                 <p>
                     To see the queries, open "Show every query" in the demo, after "Try to break
-                    it". For each press it says which login the queries ran as, what the database
-                    said and how long the answers took. It leaves out the queries that set the
-                    database up, and it drops the oldest presses once it is full. The race is not in
-                    it, because the race sends nothing to the database. It walks through its steps
-                    one at a time, and uses the store's own code to decide each order.
-                    <a href="../#queries">Place an order, then open "Show every query".</a>
+                    it". For each press it shows the answer the page gave, then the main queries and
+                    what came back. One step further it shows every query the press sent, which
+                    login they ran as and how long the answers took. It leaves out the queries that
+                    set the database up, and it drops the oldest presses once it is full. The race
+                    is not in it, because the race sends nothing to the database. It walks through
+                    its steps one at a time, and uses the store's own code to decide each order.
+                    <a href="../#live">Place an order, then open "Show every query".</a>
                 </p>
             </section>
 

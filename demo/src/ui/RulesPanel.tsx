@@ -17,10 +17,12 @@ import {
 import { itemName, storeName } from './Demo.js';
 import {
     type Answer,
+    COULD_NOT_RUN,
     couldNotRun,
     postgresSaid,
     PREFIXES,
     rolesOf,
+    shown,
     spoken,
     sqlSent,
     type Statement,
@@ -115,16 +117,18 @@ export const RulesPanel = ({
      */
     const attempt = async (key: string, title: string, work: (pools: Pools) => Promise<Result>) => {
         let statements: readonly Statement[] = [];
-        let result: Result;
-        try {
-            result = await demo.log.press(title, (watch) => {
+        const result = await demo.log.press<Result>(
+            { title, answer: ({ answer }) => shown(answer), failed: COULD_NOT_RUN },
+            async (watch) => {
                 const pools = watchedPools(demo, watch);
                 ({ statements } = pools);
-                return work(pools);
-            });
-        } catch (error) {
-            result = { answer: couldNotRun(error) };
-        }
+                try {
+                    return await work(pools);
+                } catch (error) {
+                    return { answer: couldNotRun(error) };
+                }
+            }
+        );
         const count = (tries.current.get(key) ?? 0) + 1;
         tries.current.set(key, count);
         setKept((current) => ({

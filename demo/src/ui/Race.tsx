@@ -248,8 +248,8 @@ export const Race = () => {
                 <summary>Show the database steps</summary>
                 <div className="dk-stack dk-stack-heading">
                     <p className="dk-note">
-                        What a store would send its database at this step, in short. The race itself
-                        sends nothing.
+                        What would pass between a store and its database at this step, in short. The
+                        race itself sends nothing.
                     </p>
                     <div className="race-held">
                         {ALL_SQL.map((sql) => (

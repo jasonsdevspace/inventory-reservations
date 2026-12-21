@@ -44,6 +44,9 @@ export const PREFIXES = {
 export const spoken = (answer: Answer) =>
     [PREFIXES[answer.verdict], answer.title, answer.text].filter(Boolean).join(' ');
 
+/** An answer as it is seen: its title and its message. */
+export const shown = ({ title, text }: Answer) => [title, text].filter(Boolean).join(' ');
+
 const field = (error: object, name: string) => {
     const value: unknown = (error as Record<string, unknown>)[name];
     return typeof value === 'string' && value !== '' ? value : undefined;
@@ -73,12 +76,15 @@ const sentence = (message: string) => (/[.!?]$/.test(message) ? message : `${mes
 export const messageOf = (error: unknown) =>
     error instanceof Error ? error.message : String(error);
 
+/** The title of a try that proved nothing. */
+export const COULD_NOT_RUN = 'This try could not run.';
+
 /** A try that threw before it could show anything, which proves nothing either way. */
 export const couldNotRun = (error: unknown): Answer => {
     const reply = replyOf(error);
     return {
         verdict: 'problem',
-        title: 'This try could not run.',
+        title: COULD_NOT_RUN,
         text: reply
             ? `It proves nothing either way. Postgres said: ${reply.message}`
             : `It proves nothing either way. The page said: ${messageOf(error)}`,
@@ -180,7 +186,8 @@ export const totalMs = (statements: readonly Pick<Sent, 'ms'>[]) =>
 
 /**
  * A time as the page shows it. Browsers coarsen their clock, so a reading of zero says so rather
- * than claiming no time passed.
+ * than claiming no time passed. The query log asks for no words for one statement's zero, and leaves
+ * its time out.
  */
 export const timeIn = (ms: number) => {
     if (ms <= 0) return "faster than this browser's clock can measure";
@@ -204,7 +211,8 @@ export const dedent = (text: string) => {
     );
 };
 
-const literal = (value: unknown) =>
+/** A value as SQL writes it. */
+export const literal = (value: unknown) =>
     typeof value === 'string'
         ? `'${value.replaceAll("'", "''")}'`
         : value === undefined

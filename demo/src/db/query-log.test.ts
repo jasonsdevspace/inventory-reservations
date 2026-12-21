@@ -24,9 +24,12 @@ const sent = (text: string, rest: Partial<Sent> = {}): Sent => ({
     ...rest,
 });
 
+/** A press's words, where what it answers is not what is tested. */
+const named = (title: string) => ({ title, answer: () => 'answered', failed: 'failed' });
+
 /** A press that sends one statement of its own. */
 const pressed = (log: QueryLog, title: string) =>
-    log.press(title, (watch) => {
+    log.press(named(title), (watch) => {
         watch(sent(title));
         return Promise.resolve();
     });
@@ -63,7 +66,10 @@ describe('the presses kept', () => {
     it('lists presses in the order they were made, not the order they ended', async () => {
         const log = createQueryLog();
         let end = () => undefined as void;
-        const slow = log.press('slow', () => new Promise<void>((resolve) => (end = resolve)));
+        const slow = log.press(
+            named('slow'),
+            () => new Promise<void>((resolve) => (end = resolve))
+        );
         await pressed(log, 'quick');
         end();
         await slow;
@@ -93,7 +99,7 @@ describe('the presses kept', () => {
 
 describe("a press's statements", () => {
     it('keeps an order in the order it was sent, as the role its connection was given', async () => {
-        await demo.log.press('Place an order', (watch) =>
+        await demo.log.press(named('Place an order'), (watch) =>
             demo
                 .watched(watch)
                 .store.placeOrder(
@@ -122,7 +128,7 @@ describe("a press's statements", () => {
     });
 
     it('takes a role from the connection and never from what a statement says', async () => {
-        await demo.log.press('both', async (watch) => {
+        await demo.log.press(named('both'), async (watch) => {
             const { app, owner } = demo.watched(watch);
             await owner.query("select 'set role reservations_app'");
             await app.query("select 'reset role'");
@@ -139,7 +145,7 @@ describe("a press's statements", () => {
     });
 
     it('keeps the row where there was exactly one, and only counts more or none', async () => {
-        await demo.log.press('rows', async (watch) => {
+        await demo.log.press(named('rows'), async (watch) => {
             const { owner } = demo.watched(watch);
             await owner.query('select 0 as n');
             await owner.query('select n from generate_series(1, 3) as n');
@@ -163,21 +169,34 @@ describe("a press's statements", () => {
             watch(sent('select 1', { error: gone }));
             return Promise.reject(gone);
         };
-        expect(await failure(log.press('stopped', work))).toBe(gone);
+        expect(await failure(log.press(named('stopped'), work))).toBe(gone);
+        expect(log.presses().kept[0]).toMatchObject({ answer: 'failed', thrown: { error: gone } });
         expect(log.presses().kept[0]?.statements[0]?.error).toBe(gone);
+    });
+
+    it('keeps the answer the page gave from the result, and no failure for it', async () => {
+        const log = createQueryLog();
+        await log.press(
+            { ...named('order'), answer: (left: number) => `${String(left)} left.` },
+            () => Promise.resolve(3)
+        );
+        expect(log.presses().kept[0]).toMatchObject({ answer: '3 left.' });
+        expect(log.presses().kept[0]).not.toHaveProperty('thrown');
     });
 
     it('keeps the rollback sent after a press has failed on its connection', async () => {
         const gone = new Error('gone');
         await failure(
-            demo.log.press('given up', (watch) =>
+            demo.log.press(named('given up'), (watch) =>
                 withTenant(demo.watched(watch).app, 'acme', () => Promise.reject(gone))
             )
         );
         // The next statement on the one session waits for that rollback.
         await demo.owner.query('select 1');
         expect(texts(demo.log.presses().kept[0]?.statements).at(-1)).toBe('rollback');
-        expect(demo.log.presses().kept.filter(({ title }) => title === 'given up')).toHaveLength(1);
+        expect(demo.log.presses().kept.filter(({ title }) => title === 'given up')).toEqual([
+            expect.objectContaining({ answer: 'failed', thrown: { error: gone } }),
+        ]);
     });
 });
 
@@ -222,7 +241,7 @@ describe("the page's own reads", () => {
                 order.push(who);
                 watch(each);
             };
-        const press = demo.log.press('Retry the last order', (watch) =>
+        const press = demo.log.press(named('Retry the last order'), (watch) =>
             demo.watched(noting('press', watch)).store.placeOrder(command, strict, key)
         );
         const read = demo.log.read((watch) =>

@@ -359,8 +359,13 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
     const act = async (press: Press, work: (store: Store) => Promise<Outcome>) => {
         setBusy(true);
         try {
-            const outcome = await demo.log.press(press.title, (watch) =>
-                work(demo.watched(watch).store)
+            const outcome = await demo.log.press<Outcome>(
+                {
+                    title: press.title,
+                    answer: (answered) => describe(press, answered).text,
+                    failed: press.failed,
+                },
+                (watch) => work(demo.watched(watch).store)
             );
             report(describe(press, outcome));
         } catch (error) {

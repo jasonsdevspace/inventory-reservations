@@ -5,8 +5,8 @@
 When two people order the last unit at the same moment, one gets it and the other is told it is
 gone. Every order, shipment and cancellation stays in a history that is never edited, so when the
 warehouse count disagrees there is something to compare it with. It is a Node and TypeScript service
-over Postgres, and the demo runs its own code against Postgres in your browser, so there is nothing
-to install.
+over Postgres, and the demo has a store you can order from that runs its own code against Postgres
+in your browser, so there is nothing to install.
 
 **[Open the demo](https://jasonsdevspace.com/inventory-reservations/)** ·
 [Read how it works](https://jasonsdevspace.com/inventory-reservations/about/) ·
@@ -360,8 +360,9 @@ Use `npm test` instead for watch mode while you work.
 ### Check the demo
 
 The demo carries [a page on how it works](https://jasonsdevspace.com/inventory-reservations/about/)
-in plain words, linked from its strip, built beside it and held to the same audit. The demo runs
-this service's own store code, with the same schema, roles and row level security as a deployment.
+in plain words, linked from its strip, built beside it and held to the same audit. The store you can
+order from there runs this service's own store code, with the same schema, roles and row level
+security as a deployment.
 
 <details>
 <summary>What CI checks on the demo</summary>
