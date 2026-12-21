@@ -50,8 +50,8 @@ const verdictOf = (strategy: Strategy) => {
 };
 
 const VERDICTS = [verdictOf('none'), verdictOf('row_lock')];
-// Step 1's words are the shortest of each race, so the steps after it are the ones whose room is
-// kept, and step 1's count is on the page once.
+// Step 1's words are never the longest of the three races, so the steps after it are the ones whose
+// room is kept, and step 1's count is on the page once.
 const ALL_STEPS = Object.values(RACES).flatMap((race) =>
     race.steps
         .map((step, index) => ({ step, index, total: race.steps.length }))
@@ -153,7 +153,8 @@ export const Race = () => {
             button.scrollIntoView({ block: 'nearest' });
             place.scrollIntoView({ block: 'nearest' });
         } else {
-            button.scrollIntoView({ block: 'start' });
+            // By whole pixels, so a fraction of layout never leaves its top edge just off screen.
+            window.scrollBy({ top: Math.floor(button.getBoundingClientRect().top) });
         }
     }, [index]);
 
@@ -173,7 +174,7 @@ export const Race = () => {
             </h2>
             <p className="dk-note">
                 Both shoppers order the last item at the same moment. Press "Next step" to see what
-                the store does. Its own ordering code decides each order.
+                the store's own code does.
             </p>
 
             <ChoiceField
@@ -217,6 +218,9 @@ export const Race = () => {
                 <div className="lane ledger-lane">
                     <h3>The ledger</h3>
                     <div className="race-held">
+                        <RoomCopy>
+                            <LedgerLines entries={[]} />
+                        </RoomCopy>
                         <RoomCopy>
                             <LedgerLines entries={FULL_LEDGER} />
                         </RoomCopy>

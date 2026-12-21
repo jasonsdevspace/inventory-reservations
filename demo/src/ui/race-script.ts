@@ -151,7 +151,7 @@ const run = (strategy: Strategy): Race => {
             record(
                 'B',
                 `${WRITE('B')}\n-- ERROR 40001: could not serialize access`,
-                "Shopper B tries to order, but what B saw is now out of date. The database sees the two orders clash and stops B's order."
+                "Shopper B tries to order, but what B saw is out of date. The database sees the clash and stops B's order."
             );
         }
         const retrySaw = ledger;
