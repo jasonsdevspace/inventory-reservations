@@ -108,9 +108,10 @@ export const RulesPanel = ({
     const [bad, setBad] = useState<BadEntry | undefined>(undefined);
 
     /**
-     * Runs one try through pools of its own, so its record holds only its own statements, tells the
-     * query log of them under the button's words, and catches whatever it throws, so no press goes unanswered. The answer is said on the page's
-     * status line, where the same words said again are heard again.
+     * Runs one try through pools of its own, so its record holds only its own statements, and tells
+     * the query log of them under the button's words. It catches whatever the try throws, so no
+     * press goes unanswered. The answer is said on the page's status line, where the same words
+     * said again are heard again.
      */
     const attempt = async (key: string, title: string, work: (pools: Pools) => Promise<Result>) => {
         let statements: readonly Statement[] = [];
