@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import { withTenant } from '../../../src/postgres/pool/connection.js';
 import { bootDemoDatabase, type DemoDatabase } from '../db/boot.js';
+import { readDatabaseFiles } from '../db/node-files.js';
 import { OWNER_ROLE } from '../db/pglite-pool.js';
 import {
     ATTEMPTS,
@@ -35,7 +36,7 @@ import {
 let demo: DemoDatabase;
 
 beforeAll(async () => {
-    demo = await bootDemoDatabase();
+    demo = await bootDemoDatabase(await readDatabaseFiles());
 }, 60_000);
 
 const thrown = async (work: Promise<unknown>) => {

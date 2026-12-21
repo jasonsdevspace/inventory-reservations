@@ -1,5 +1,4 @@
 /// <reference types="vitest/config" />
-import { statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { browserFloor, themeScriptPlugin } from '@jasonsdevspace/design-kit/vite';
@@ -8,6 +7,7 @@ import { defineConfig } from 'vite';
 
 import { failOnWarning } from './src/build-logs.js';
 import { pagePolicy } from './src/page-policy.js';
+import { savedCopy } from './src/saved-copy.js';
 
 /*
  * The demo imports the service's own modules from ../src rather than copies
@@ -16,8 +16,10 @@ import { pagePolicy } from './src/page-policy.js';
  * PGlite ships its own WebAssembly and data files and loads them relative to
  * itself, which the dependency optimizer would break by moving the module.
  *
- * The build writes in the size of PGlite's data file, which the page checks its download against,
- * since PGlite answers one of the wrong size with an error that says nothing.
+ * The page starts Postgres from a database saved in advance, which saved-copy.ts makes with the
+ * service's own schema and roles. It writes in the sizes of the files it makes too, which the page
+ * checks its downloads against, since PGlite answers one of the wrong size with an error that says
+ * nothing.
  *
  * DEMO_BASE is the path the site is served under. GitHub Pages serves a
  * project site from /<repository>/. Left unset, the base is /, which is
@@ -50,13 +52,8 @@ import { pagePolicy } from './src/page-policy.js';
  */
 export default defineConfig({
     base: process.env.DEMO_BASE ?? '/',
-    plugins: [react(), themeScriptPlugin(), pagePolicy()],
+    plugins: [react(), themeScriptPlugin(), pagePolicy(), savedCopy()],
     server: { fs: { allow: ['..'] } },
-    define: {
-        PGLITE_DATA_BYTES: statSync(
-            fileURLToPath(import.meta.resolve('@electric-sql/pglite/pglite.data'))
-        ).size,
-    },
     optimizeDeps: { exclude: ['@electric-sql/pglite'] },
     build: {
         target: browserFloor(),

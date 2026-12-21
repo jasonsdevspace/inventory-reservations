@@ -1,12 +1,13 @@
 import { expect, type Page, type Route, test } from '@playwright/test';
 
 /*
- * What a visitor sees when Postgres cannot start. Each file the database runs from is failed in
- * turn, and the page has to say so, in words, in a region a screen reader announces, with the
- * parts that need no database still working. A file that is only slow still starts the demo.
+ * What a visitor sees when Postgres cannot start. Each file it starts from, the saved database
+ * included, is failed in turn, and the page has to say so, in words, in a region a screen reader
+ * announces, with the parts that need no database still working. A file that is only slow still
+ * starts the demo.
  */
 
-const FILES = ['pglite-*.wasm', 'initdb-*.wasm', 'pglite-*.data'];
+const FILES = ['pglite-*.wasm', 'postgres-*.data', 'store-*.data'];
 
 const FAILURES = [
     {

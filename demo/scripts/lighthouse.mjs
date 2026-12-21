@@ -12,10 +12,10 @@
  * reaching the site.
  *
  * The performance score is reported but not gated. Postgres starts in the
- * page on the main thread as soon as it has painted, and Lighthouse counts
- * those seconds as blocking time, which holds the score around seventy
- * with every other metric in full and moves with the runner's speed. The
- * paint and the bytes, which are in the page's hands, are gated instead.
+ * page on the main thread once its files arrive, and Lighthouse counts that
+ * as blocking time, which costs the score some points with every other
+ * metric in full and moves with the runner's speed. The paint and the
+ * bytes, which are in the page's hands, are gated instead.
  *
  * Lighthouse scores a page differently from one run to the next, more so
  * on a shared runner, so the page is audited several times and the median

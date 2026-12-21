@@ -1,7 +1,5 @@
-import { PGlite } from '@electric-sql/pglite';
+import { PGlite, type PGliteOptions } from '@electric-sql/pglite';
 
-import rolesSql from '../../../src/postgres/migrate/roles.sql?raw';
-import schemaSql from '../../../src/postgres/migrate/schema.sql?raw';
 import type { ConnectionPool } from '../../../src/postgres/pool/connection.js';
 import {
     DEMO_COMMITMENT,
@@ -9,7 +7,7 @@ import {
     DEMO_STOCK,
 } from '../../../src/postgres/seed/demo-data.js';
 import { createStore, type Store } from '../../../src/postgres/store/store.js';
-import type { DatabaseFiles } from './files.js';
+import type { DatabaseFiles, Start } from './files.js';
 import { archiveOf, createPglitePool, type Watch } from './pglite-pool.js';
 import { createQueryLog, type QueryLog } from './query-log.js';
 
@@ -34,35 +32,32 @@ export interface DemoDatabase {
     readonly watched: (watch: Watch) => WatchedDatabase;
     /** What the page has sent, which outlives this database. */
     readonly log: QueryLog;
-    /** The files it started from, kept for the visit, since a copy of it starts from them too. */
-    readonly files: DatabaseFiles | undefined;
+    /** The files Postgres runs from, kept for the visit, since a copy of it runs from them too. */
+    readonly files: DatabaseFiles;
     /** The store as it stands, saved in memory, for a copy to open. */
     readonly archive: () => Promise<Blob>;
     readonly postgresVersion: string;
 }
 
 /**
- * Starts Postgres in the page and prepares it exactly as a deployment does.
+ * Starts Postgres in the page on a database prepared exactly as a deployment prepares it.
  *
- * The schema, the roles, the grants and the policies come from the same SQL
- * files the migration applies, unmodified, so what the page enforces is what
- * the service enforces. The demo data is the same as `docker compose up`
- * seeds. Only the API keys are left out, since nothing here authenticates.
+ * The schema, the roles, the grants and the policies are already in the saved database it opens,
+ * which saved-copy.ts makes from the same SQL files the migration applies, unmodified, so what the
+ * page enforces is what the service enforces. The demo data goes in here, so its dates are the
+ * visitor's and not the build's. It is the same as `docker compose up` seeds. Only the API keys are
+ * left out, since nothing here authenticates.
  *
- * The page hands in the files it downloaded. Without them, as under Node, PGlite reads its own. It
- * hands in its query log too, which is never told of the statements sent here.
+ * The page hands in its query log too, which is never told of the statements sent here.
  */
 export const bootDemoDatabase = async (
-    files?: DatabaseFiles,
+    { files, saved }: Start,
     log: QueryLog = createQueryLog()
 ): Promise<DemoDatabase> => {
-    const db = await PGlite.create({ ...files });
-
-    await db.exec(schemaSql);
-    // roles.sql reads the application role's password from a setting, as the
-    // migration supplies it. Nothing logs in here, so any value will do.
-    await db.query("select set_config('app.new_password', 'not-used-in-the-browser', false)");
-    await db.exec(rolesSql);
+    const options: PGliteOptions = { ...files, loadDataDir: saved };
+    const db = await PGlite.create(options);
+    // PGlite holds on to its options, which would keep the saved database in memory for the visit.
+    delete options.loadDataDir;
 
     for (const merchant of DEMO_MERCHANTS) {
         await db.query('insert into merchants (id, name, api_key_hash) values ($1, $2, $3)', [

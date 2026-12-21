@@ -94,7 +94,7 @@ export const App = () => {
     const loadingCard = useKeptFocus<HTMLElement>('live', { preventScroll: true });
 
     useEffect(() => {
-        booting ??= downloadDatabaseFiles().then((files) => bootDemoDatabase(files, queryLog));
+        booting ??= downloadDatabaseFiles().then((start) => bootDemoDatabase(start, queryLog));
         booting.then(
             (demo) => setBoot({ state: 'ready', demo }),
             (error: unknown) =>

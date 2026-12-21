@@ -11,3 +11,5 @@ acceptances-*.json
 sbom.cdx.json
 sbom.spdx.json
 playwright-results.json
+# What the demo starts Postgres from, made by every dev server, build and unit test run.
+demo/src/db/generated

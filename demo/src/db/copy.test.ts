@@ -6,6 +6,7 @@ import { APP_ROLE, bootDemoDatabase, type DemoDatabase } from './boot.js';
 import { type Copy, type CopyWorker, createCopy, type Ran } from './copy.js';
 import { LONGEST_ANSWER, LONGEST_PART, LONGEST_RUN_MS, LONGEST_VALUE } from './copy-limits.js';
 import type { Answered, Ask, Refused, Reply } from './copy-worker.js';
+import { readDatabaseFiles } from './node-files.js';
 import { createPglitePool } from './pglite-pool.js';
 
 /*
@@ -18,7 +19,7 @@ const strict = { kind: 'strict' } as const;
 let demo: DemoDatabase;
 
 beforeAll(async () => {
-    demo = await bootDemoDatabase();
+    demo = await bootDemoDatabase(await readDatabaseFiles());
 }, 60_000);
 
 afterEach(() => {
@@ -74,7 +75,7 @@ const texts = ({ rows }: Answered) => rows.map((row) => row.map((value) => value
 describe('a query in the copy', () => {
     let copy: Copy;
     beforeEach(() => {
-        copy = createCopy({ archive: demo.archive, files: undefined, start: realWorker });
+        copy = createCopy({ archive: demo.archive, files: demo.files, start: realWorker });
     });
 
     it('finds an order placed in the live store, as the role and the store the page chose', async () => {
@@ -219,7 +220,6 @@ describe('a query in the copy', () => {
     });
 
     it.each([
-        ['cannot be read back', ["set client_encoding = 'SJIS'"], 'select 1'],
         [
             'never came, as the database broke',
             [
@@ -237,6 +237,13 @@ describe('a query in the copy', () => {
         for (const text of first) await run(copy, text);
         expect(await run(copy, broken)).toMatchObject({ kind: 'ended', by: 'failed' });
         expect(copy.state()).toBe('none');
+        expect(texts(await answered(copy, 'select 1'))).toEqual([['1']]);
+    });
+
+    it('gives an error for an encoding the page leaves out, and answers the next', async () => {
+        expect(await refused(copy, "set client_encoding = 'SJIS'")).toMatchObject({
+            code: '58P01',
+        });
         expect(texts(await answered(copy, 'select 1'))).toEqual([['1']]);
     });
 
@@ -295,8 +302,8 @@ describe('a query in the copy', () => {
 
 describe('a store on a copy', () => {
     it('sells the last item once', async () => {
-        const fresh = await bootDemoDatabase();
-        const db = await PGlite.create({ loadDataDir: await fresh.archive() });
+        const fresh = await bootDemoDatabase(await readDatabaseFiles());
+        const db = await PGlite.create({ ...fresh.files, loadDataDir: await fresh.archive() });
         const store = createStore(createPglitePool(db, APP_ROLE), 'row_lock');
         const order = (orderId: string) =>
             store.placeOrder(
@@ -355,7 +362,7 @@ describe('ending the copy', () => {
         const hands: Hand[] = [];
         const copy = createCopy({
             archive,
-            files: undefined,
+            files: demo.files,
             start: () => {
                 const hand = handWorker();
                 hands.push(hand);
@@ -453,7 +460,7 @@ describe('ending the copy', () => {
         expect(await unsaved.copy.ready(APP_ROLE, 'acme')).toBe('failed');
         const copy = createCopy({
             archive: () => Promise.resolve(new Blob()),
-            files: undefined,
+            files: demo.files,
             start: () => {
                 throw new Error('no workers here');
             },

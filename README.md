@@ -155,6 +155,9 @@ Each record names the option it rejected and what the choice costs.
 10. [A visitor's query runs in a copy the page can end](docs/decisions/0010-a-visitors-query-runs-in-a-copy-the-page-can-end.md).
     A second database in a worker, since nothing else stops a statement in a browser, at the cost of
     a second database's memory and of changes that never show in the store above.
+11. [The demo starts from a saved copy](docs/decisions/0011-the-demo-starts-from-a-saved-copy.md). The
+    build saves a database with the schema and roles in place, so a slow device waits a third as
+    long, at the cost of shipping an altered copy of a file PGlite provides.
 
 <details>
 <summary>Where a stale answer is acceptable, and where it is not</summary>

@@ -15,7 +15,7 @@ import { OWNER_ROLE } from './pglite-pool.js';
 
 /** What the page asks of the copy, one at a time. */
 export type Ask =
-    | { readonly ask: 'open'; readonly archive: Blob; readonly files: DatabaseFiles | undefined }
+    | { readonly ask: 'open'; readonly archive: Blob; readonly files: DatabaseFiles }
     /** Readies the session for one statement, as the role and the store the page chose. */
     | { readonly ask: 'ready'; readonly role: string; readonly merchantId: string }
     | { readonly ask: 'run'; readonly text: string };
