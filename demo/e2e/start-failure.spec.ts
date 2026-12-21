@@ -51,7 +51,7 @@ for (const { how, fail, says } of FAILURES) {
                 });
                 await page.goto('.');
                 // A screen reader announces what arrives in a live region that was already there.
-                await expect(page.getByText(/^Starting Postgres/)).toBeVisible();
+                await expect(page.getByText(/^Starting the demo's database/)).toBeVisible();
                 await expect(message(page)).toBeAttached();
                 await expect(message(page)).toHaveText('');
                 await page.evaluate(
@@ -63,7 +63,7 @@ for (const { how, fail, says } of FAILURES) {
                     `Postgres, the demo's database, could not start: ${says}. "Two buyers, one unit" and "What each protection costs" still work.`
                 );
                 await expect(message(page)).toHaveAttribute('data-before', 'yes');
-                await expect(page.getByText(/^Starting Postgres/)).toHaveCount(0);
+                await expect(page.getByText(/^Starting the demo's database/)).toHaveCount(0);
 
                 await page.getByRole('button', { name: 'Next step' }).click();
                 await expect(page.getByText(/^Step 2 of/)).toBeVisible();
@@ -88,7 +88,7 @@ test('starts once a slow file arrives, each file downloaded once', async ({ page
     await page.goto('.');
     await page.waitForLoadState('load');
     await expect.poll(() => asked.length).toBe(FILES.length);
-    await expect(page.getByText(/^Starting Postgres/)).toBeVisible();
+    await expect(page.getByText(/^Starting the demo's database/)).toBeVisible();
 
     release();
     await expect(page.getByRole('region', { name: 'Working with DEMO-1' })).toBeVisible({

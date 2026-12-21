@@ -10,6 +10,8 @@ import { DemoFooter, PortfolioStrip } from '@jasonsdevspace/design-kit/react';
  */
 
 export const REPO_URL = 'https://github.com/jasonsdevspace/inventory-reservations';
+export const DECISIONS_URL = `${REPO_URL}/tree/main/docs/decisions`;
+export const BENCHMARK_URL = `${REPO_URL}/blob/main/docs/benchmarks/results.md`;
 /** The explainer, beside the demo wherever the demo is served from. */
 export const ABOUT_URL = './about/';
 /**
@@ -24,5 +26,14 @@ export const PRIVACY_NOTICE =
 export const Strip = () => <PortfolioStrip about={ABOUT_URL} source={REPO_URL} />;
 
 export const Footer = () => (
-    <DemoFooter about={ABOUT_URL} source={REPO_URL} privacy={PRIVACY_URL} notice={PRIVACY_NOTICE} />
+    <DemoFooter
+        about={ABOUT_URL}
+        source={REPO_URL}
+        links={[
+            { href: DECISIONS_URL, children: 'Decision records' },
+            { href: BENCHMARK_URL, children: 'Benchmark results' },
+        ]}
+        privacy={PRIVACY_URL}
+        notice={PRIVACY_NOTICE}
+    />
 );

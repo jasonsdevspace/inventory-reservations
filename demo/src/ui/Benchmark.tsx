@@ -1,6 +1,6 @@
 import results from '../../../docs/benchmarks/results.json';
 import { LineChart, type Series } from './LineChart.js';
-import { REPO_URL } from './Portfolio.js';
+import { BENCHMARK_URL, REPO_URL } from './Portfolio.js';
 
 /*
  * The contention benchmark's recorded results, charted. The data is the
@@ -148,9 +148,8 @@ export const Benchmark = () => (
         </ul>
 
         <p className="dk-note">
-            The full method is in the{' '}
-            <a href={`${REPO_URL}/blob/main/docs/benchmarks/results.md`}>benchmark report</a>, and
-            the choice it supports is argued in{' '}
+            The full method is in the <a href={BENCHMARK_URL}>benchmark results</a>, and the choice
+            it supports is argued in{' '}
             <a href={`${REPO_URL}/blob/main/docs/decisions/0002-row-lock-over-serializable.md`}>
                 decision record 2
             </a>

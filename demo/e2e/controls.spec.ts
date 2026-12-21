@@ -242,7 +242,7 @@ test('makes every summary and standalone link a target at least 24px tall', asyn
     ).toBeVisible({ timeout: 60_000 });
     await page.getByRole('button', { name: 'Place an order' }).click();
     await expect(page.getByText('What the store returned')).toBeVisible();
-    const demo = await heights('summary, .dk-pill');
+    const demo = await heights('summary, main > p > a.dk-button');
     await page.goto('./about/');
     const about = await heights('.dk-explainer-header a, main > p > a.dk-button');
     expect(demo.length).toBeGreaterThan(2);

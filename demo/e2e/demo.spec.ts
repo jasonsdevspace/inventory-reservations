@@ -41,7 +41,9 @@ const stepToTheEnd = async (page: Page) => {
 
 test('arrives on the page, says whose demo it is, and has no audit findings', async ({ page }) => {
     await visit(page);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('inventory-reservations');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+        'Two shoppers want the last item. Exactly one gets it.'
+    );
     const strip = page.getByRole('navigation', { name: 'Portfolio' });
     await expect(strip.getByRole('link', { name: 'Jason Poteet' })).toBeVisible();
     await expect(strip.getByRole('link', { name: 'How it works' })).toBeVisible();
