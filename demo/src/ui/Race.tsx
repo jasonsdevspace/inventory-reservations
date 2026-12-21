@@ -199,7 +199,7 @@ export const Race = () => {
                         className={`lane ${step.buyers[shopper].kind}${step.actor === shopper ? ' active' : ''}`}
                     >
                         <h3>Shopper {shopper}</h3>
-                        <div className="held">
+                        <div className="race-held">
                             {ALL_STATES.map((state) => (
                                 <RoomCopy key={state}>
                                     <p>{state}</p>
@@ -211,7 +211,7 @@ export const Race = () => {
                 ))}
                 <div className="lane ledger-lane">
                     <h3>The ledger</h3>
-                    <div className="held">
+                    <div className="race-held">
                         <RoomCopy>
                             <LedgerLines entries={FULL_LEDGER} />
                         </RoomCopy>
@@ -220,7 +220,7 @@ export const Race = () => {
                 </div>
             </div>
 
-            <div className="held">
+            <div className="race-held">
                 {ALL_STEPS.map(({ step: copy, index: at, total }, position) => (
                     <RoomCopy key={position}>
                         <div className="step-words">
@@ -237,7 +237,7 @@ export const Race = () => {
 
             <details>
                 <summary id="race-sql-title">Show the database steps</summary>
-                <div className="held">
+                <div className="race-held">
                     {ALL_SQL.map((sql) => (
                         <RoomCopy key={sql}>
                             <pre className="dk-code">
@@ -269,7 +269,7 @@ export const Race = () => {
                 </Button>
             </div>
 
-            <div className="held" ref={result}>
+            <div className="race-held" ref={result}>
                 {VERDICTS.map(({ tone, word, says }) => (
                     <RoomCopy key={tone}>
                         <div className={`dk-callout dk-callout-${tone}`}>

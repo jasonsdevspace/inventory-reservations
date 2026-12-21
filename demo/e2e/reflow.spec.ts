@@ -328,7 +328,7 @@ test.describe('the race', () => {
         }) => {
             await openAt(page, '.', width, scale);
             const race = raceOf(page);
-            const place = race.locator('.dk-actions + .held');
+            const place = race.locator('.dk-actions + .race-held');
             for (const name of ['Without protection', 'With protection']) {
                 await race.getByRole('radio', { name: new RegExp(`^${name}`) }).check();
                 await expect(
@@ -382,3 +382,23 @@ test.describe('the race', () => {
         );
     });
 });
+
+// Each figure in the product's breakdown, such as what is held in checkouts, sets its number under
+// its label, so no rule meant for another part of the page lays the two over one another.
+for (const width of [390, 1280]) {
+    test(`sets each breakdown figure's number under its label at ${String(width)} pixels`, async ({
+        page,
+    }) => {
+        await openAt(page, '.', width, 1);
+        await started(page);
+        const figures = await page.evaluate<{ label: string; gap: number }[]>(
+            `[...document.querySelectorAll('.breakdown-figures > div')].map((figure) => ({
+                label: figure.querySelector('dt').textContent.trim(),
+                gap: figure.querySelector('dd').getBoundingClientRect().top -
+                    figure.querySelector('dt').getBoundingClientRect().bottom,
+            }))`
+        );
+        expect(figures).toHaveLength(4);
+        for (const { label, gap } of figures) expect(gap, label).toBeGreaterThanOrEqual(0);
+    });
+}

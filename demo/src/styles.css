@@ -165,12 +165,12 @@
  * takes, so the cell is as tall as the tallest at any width and text size, and "Next step" and
  * everything under it stay where they are from step to step.
  */
-.held {
+.race-held {
     display: grid;
 }
 
-.held > *,
-.held > .dk-room-copy > * {
+.race-held > *,
+.race-held > .dk-room-copy > * {
     grid-area: 1 / 1;
 }
 
