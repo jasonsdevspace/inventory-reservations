@@ -30,9 +30,11 @@ import {
 } from '../../../src/domain/index.js';
 import type { LedgerEntry, OversellPolicy, Rejection, Stock } from '../../../src/domain/types.js';
 import { DEMO_MERCHANTS, DEMO_STOCK } from '../../../src/postgres/seed/demo-data.js';
-import type { Outcome } from '../../../src/postgres/store/store.js';
+import type { Outcome, Store } from '../../../src/postgres/store/store.js';
 import type { DemoDatabase } from '../db/boot.js';
 import { Ledger } from './Ledger.js';
+import { oneAtATime } from './one-at-a-time.js';
+import { QueriesPanel } from './QueriesPanel.js';
 import { RulesPanel } from './RulesPanel.js';
 
 const strict: OversellPolicy = { kind: 'strict' };
@@ -110,6 +112,8 @@ export interface Report {
 
 /** What a press asks of the store, named as the visitor knows it. */
 interface Press {
+    /** The button's words with the order or cart it was for, as the query log lists the press. */
+    readonly title: string;
     /** The order or cart the press is about, as "Order 2" or "Cart 1". */
     readonly subject: string;
     /** What happened when the store did it, from the entries it wrote. */
@@ -312,20 +316,29 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
         | undefined
     >(undefined);
 
+    // Every read the page makes to redraw itself, told to the query log apart from the presses.
     const read = useCallback(
-        async (store: string, items: readonly string[]) => {
-            const next: Record<string, Inventory> = {};
-            for (const item of items) {
-                const inventory = await demo.store.readInventory(store, item);
-                if (inventory) next[item] = inventory;
-            }
-            return next;
-        },
+        (merchant: string, items: readonly string[]) =>
+            demo.log.read(async (watch) => {
+                const { store } = demo.watched(watch);
+                const next: Record<string, Inventory> = {};
+                for (const item of items) {
+                    const inventory = await store.readInventory(merchant, item);
+                    if (inventory) next[item] = inventory;
+                }
+                return next;
+            }),
         [demo]
     );
 
+    // A read that fails leaves the stock as it was last shown, and the query log keeps what the
+    // database said to it. The next press or the next second reads again.
     const refresh = useCallback(async () => {
-        setInventories(await read(merchantId, skus));
+        try {
+            setInventories(await read(merchantId, skus));
+        } catch {
+            // Nothing to draw.
+        }
     }, [read, merchantId, skus]);
 
     useEffect(() => {
@@ -341,10 +354,15 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
         say([wordOf(entry), entry.text].filter(Boolean).join(' '));
     };
 
-    const act = async (press: Press, work: () => Promise<Outcome>) => {
+    // Each press runs through a store of its own, since a reread can fall between its transactions
+    // and its statements would be mixed with that reread's on a shared one.
+    const act = async (press: Press, work: (store: Store) => Promise<Outcome>) => {
         setBusy(true);
         try {
-            report(describe(press, await work()));
+            const outcome = await demo.log.press(press.title, (watch) =>
+                work(demo.watched(watch).store)
+            );
+            report(describe(press, outcome));
         } catch (error) {
             report({ tone: 'failed', text: press.failed, detail: String(error) });
         } finally {
@@ -364,11 +382,13 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
         .filter((order) => order.outstanding > 0);
 
     // A running hold changes what can be sold the moment it expires, so the
-    // page rereads once a second while any is active.
+    // page rereads once a second while any is active. A second that comes
+    // while the last reread is still running is skipped, so a slow database is
+    // never sent more than it can answer.
     const anyActive = holds.some((state) => !isExpired(state, policyNow));
     useEffect(() => {
         if (!anyActive) return;
-        const timer = setInterval(() => void refresh(), 1000);
+        const timer = setInterval(oneAtATime(refresh), 1000);
         return () => clearInterval(timer);
     }, [anyActive, refresh]);
 
@@ -384,12 +404,13 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
         lastPlacement.current = { merchantId, sku, orderId, quantity: asked, key };
         return act(
             {
+                title: `Place an order, ${subject}`,
                 subject,
                 done: () => `${subject} went through, with ${String(asked)} set aside for it.`,
                 failed: `${subject} could not be sent. Try again.`,
             },
-            () =>
-                demo.store.placeOrder({ merchantId, sku, orderId, quantity: asked }, strict, {
+            (store) =>
+                store.placeOrder({ merchantId, sku, orderId, quantity: asked }, strict, {
                     merchantId,
                     key,
                     endpoint: 'place',
@@ -404,14 +425,15 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
         const subject = named(last.orderId);
         return act(
             {
+                title: `Retry the last order, ${subject}`,
                 subject,
                 store: storeName(last.merchantId),
                 done: () =>
                     `${subject} went through, with ${String(last.quantity)} set aside for it.`,
                 failed: `${subject} could not be sent again. Try again.`,
             },
-            () =>
-                demo.store.placeOrder(
+            (store) =>
+                store.placeOrder(
                     {
                         merchantId: last.merchantId,
                         sku: last.sku,
@@ -434,14 +456,15 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
         const subject = named(holdId);
         return act(
             {
+                title: `Hold it in a cart, ${subject}`,
                 subject,
                 done: () =>
                     `${subject} holds ${String(asked)} for a minute while the shopper pays.`,
                 failed: `${subject} could not be filled. Try again.`,
                 whenNoneLeft: CHOOSE_ANOTHER,
             },
-            () =>
-                demo.store.placeHold(
+            (store) =>
+                store.placeHold(
                     {
                         merchantId,
                         sku,
@@ -471,6 +494,7 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
         const subject = named(orderId);
         void act(
             {
+                title: `${verb} 1 from ${subject}`,
                 subject,
                 done: () =>
                     verb === 'Ship'
@@ -478,7 +502,7 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                         : `Canceled 1 from ${subject}, so it is back on sale.`,
                 failed: `${subject} could not be ${verb === 'Ship' ? 'shipped' : 'canceled'}. Try again.`,
             },
-            () => (verb === 'Ship' ? demo.store.shipOrder(line) : demo.store.cancelOrder(line))
+            (store) => (verb === 'Ship' ? store.shipOrder(line) : store.cancelOrder(line))
         );
     };
 
@@ -488,11 +512,12 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
         const subject = named(holdId);
         void act(
             {
+                title: `Pay for ${subject}`,
                 subject,
                 done: () => `${subject} was paid for and became ${named(orderId)}.`,
                 failed: `${subject} could not be paid for. Try again.`,
             },
-            () => demo.store.convertHold({ merchantId, sku, holdId, orderId }, strict)
+            (store) => store.convertHold({ merchantId, sku, holdId, orderId }, strict)
         );
     };
 
@@ -500,6 +525,7 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
         const subject = named(holdId);
         void act(
             {
+                title: `Empty ${subject}`,
                 subject,
                 done: (written) => {
                     const back = written.reduce((sum, entry) => sum + entry.quantity, 0);
@@ -507,13 +533,14 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                 },
                 failed: `${subject} could not be emptied. Try again.`,
             },
-            () => demo.store.releaseHold({ merchantId, sku, holdId }, strict)
+            (store) => store.releaseHold({ merchantId, sku, holdId }, strict)
         );
     };
 
     const recordExpired = (holdId: string) =>
         void act(
             {
+                title: `Record that it ran out, ${named(holdId)}`,
                 subject: named(holdId),
                 done: (written) => {
                     const carts = written.flatMap((entry) =>
@@ -525,7 +552,7 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                 },
                 failed: 'The carts that ran out could not be recorded. Try again.',
             },
-            () => demo.store.expireHolds({ merchantId, sku })
+            (store) => store.expireHolds({ merchantId, sku })
         );
 
     // The new store's stock is read before it is shown, so the panel never leaves the page while
@@ -811,6 +838,7 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
             />
 
             <RulesPanel demo={demo} merchantId={merchantId} onChange={refresh} />
+            <QueriesPanel log={demo.log} />
         </section>
     );
 };

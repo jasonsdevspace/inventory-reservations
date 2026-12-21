@@ -67,6 +67,13 @@ const WORDS: Readonly<
     },
 };
 
+/** The daily check's buttons, in the order they stand. */
+const CHECK_WORDS = {
+    write: 'Write a bad entry',
+    run: 'Run the daily check',
+    fix: 'Fix it with a correcting entry',
+} as const;
+
 /** design-kit's tone for each kind of answer. */
 const TONES = {
     held: 'success',
@@ -101,15 +108,19 @@ export const RulesPanel = ({
     const [bad, setBad] = useState<BadEntry | undefined>(undefined);
 
     /**
-     * Runs one try through pools of its own, so its record holds only its own statements, and
-     * catches whatever it throws, so no press goes unanswered. The answer is said on the page's
+     * Runs one try through pools of its own, so its record holds only its own statements, tells the
+     * query log of them under the button's words, and catches whatever it throws, so no press goes unanswered. The answer is said on the page's
      * status line, where the same words said again are heard again.
      */
-    const attempt = async (key: string, work: (pools: Pools) => Promise<Result>) => {
-        const pools = watchedPools(demo.db);
+    const attempt = async (key: string, title: string, work: (pools: Pools) => Promise<Result>) => {
+        let statements: readonly Statement[] = [];
         let result: Result;
         try {
-            result = await work(pools);
+            result = await demo.log.press(title, (watch) => {
+                const pools = watchedPools(demo, watch);
+                ({ statements } = pools);
+                return work(pools);
+            });
         } catch (error) {
             result = { answer: couldNotRun(error) };
         }
@@ -117,13 +128,13 @@ export const RulesPanel = ({
         tries.current.set(key, count);
         setKept((current) => ({
             ...current,
-            [key]: { ...result, statements: [...pools.statements], tries: count },
+            [key]: { ...result, statements: [...statements], tries: count },
         }));
         say(spoken(result.answer));
     };
 
     const writeBad = () =>
-        attempt('check', async (pools) => {
+        attempt('check', CHECK_WORDS.write, async (pools) => {
             const entry = { merchantId, sku: lastItem(merchantId) };
             const result = await writeBadEntry(pools, entry, itemName(entry.sku));
             setBad(entry);
@@ -132,7 +143,7 @@ export const RulesPanel = ({
         });
 
     const fix = (entry: BadEntry) =>
-        attempt('check', async (pools) => {
+        attempt('check', CHECK_WORDS.fix, async (pools) => {
             const result = await fixBadEntry(pools, entry);
             setBad(undefined);
             await onChange();
@@ -153,24 +164,28 @@ export const RulesPanel = ({
                         to the database, the way a bug or a hand-written query would.
                     </p>
                     <div className="dk-sections">
-                        {ATTEMPTS.map((each) => (
-                            <Card
-                                key={each.key}
-                                title={WORDS[each.key].title}
-                                kept={kept[each.key]}
-                                explains={WORDS[each.key].explains}
-                            >
-                                <Button
-                                    onClick={() =>
-                                        void attempt(each.key, (pools) =>
-                                            each.run(pools, merchantId)
-                                        )
-                                    }
+                        {ATTEMPTS.map((each) => {
+                            const { title, button, explains } = WORDS[each.key];
+                            const pressed = button(storeName(otherStore(merchantId)));
+                            return (
+                                <Card
+                                    key={each.key}
+                                    title={title}
+                                    kept={kept[each.key]}
+                                    explains={explains}
                                 >
-                                    {WORDS[each.key].button(storeName(otherStore(merchantId)))}
-                                </Button>
-                            </Card>
-                        ))}
+                                    <Button
+                                        onClick={() =>
+                                            void attempt(each.key, pressed, (pools) =>
+                                                each.run(pools, merchantId)
+                                            )
+                                        }
+                                    >
+                                        {pressed}
+                                    </Button>
+                                </Card>
+                            );
+                        })}
 
                         {/* The steps stand in their order and never swap under focus, so a
                             keyboard press after the bad entry cannot skip the check. */}
@@ -180,10 +195,14 @@ export const RulesPanel = ({
                             explains="The bad entry is a cancellation, written as the owner, for an order that never reserved anything. The daily check compares every item's history against the rules a correct one keeps. It reports what is wrong and fixes nothing, so a person adds the correcting entry."
                         >
                             <Button off={bad !== undefined} onClick={() => void writeBad()}>
-                                Write a bad entry
+                                {CHECK_WORDS.write}
                             </Button>
-                            <Button onClick={() => void attempt('check', runDailyCheck)}>
-                                Run the daily check
+                            <Button
+                                onClick={() =>
+                                    void attempt('check', CHECK_WORDS.run, runDailyCheck)
+                                }
+                            >
+                                {CHECK_WORDS.run}
                             </Button>
                             <Button
                                 off={bad === undefined}
@@ -191,7 +210,7 @@ export const RulesPanel = ({
                                     if (bad) void fix(bad);
                                 }}
                             >
-                                Fix it with a correcting entry
+                                {CHECK_WORDS.fix}
                             </Button>
                         </Card>
                     </div>
