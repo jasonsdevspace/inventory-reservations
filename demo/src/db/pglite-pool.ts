@@ -38,6 +38,8 @@ export interface Sent {
     readonly rows?: readonly unknown[];
     /** How many rows came back, for a sender that hands over no row, as a visitor's query does. */
     readonly count?: number;
+    /** Whether there were more rows than its count, past the limit a visitor's query stops at. */
+    readonly more?: boolean;
     readonly affected?: number | undefined;
     readonly error?: unknown;
     /** Whether a visitor wrote it, so it is what the press was for, whatever it says. */

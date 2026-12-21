@@ -1,8 +1,8 @@
 import { Fragment, memo, useId, useState, useSyncExternalStore } from 'react';
 
 import { type LoggedPress, type OwnReads, PRESSES_KEPT, type QueryLog } from '../db/query-log.js';
-import { faultOf, fullLines, type Lines, mainOf, shortLines } from './queries.js';
-import { rolesOf, timeIn, totalMs } from './tries.js';
+import { endedIn, faultOf, fullLines, type Lines, mainOf, shortLines } from './queries.js';
+import { rolesOf } from './tries.js';
 
 /**
  * Every query the page's presses sent, newest press first. Nothing here is a live region, since a
@@ -130,7 +130,7 @@ const Entry = memo(({ press }: { readonly press: LoggedPress }) => {
                                         <code translate="no">{role}</code>, {name}
                                     </Fragment>
                                 ))}
-                                . Postgres answered {timeIn(totalMs(statements))}.
+                                . {endedIn(statements)}
                             </p>
                             <Sql
                                 label="Every statement"

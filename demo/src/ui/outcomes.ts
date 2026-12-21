@@ -12,7 +12,7 @@ import { type Reply, sentence } from './tries.js';
 /** The rows shown before "Show all". */
 export const FIRST_ROWS = 10;
 
-/** What one run came to, or a reset, or a copy that could not be made. */
+/** What one run came to, or a reset, or a copy that could not be used. */
 export type Outcome = Ran | { readonly kind: 'reset' } | { readonly kind: 'not-made' };
 
 const counted = (count: number) => `${String(count)} ${count === 1 ? 'row' : 'rows'}`;
@@ -29,7 +29,7 @@ export const headline = (outcome: Outcome): string => {
         case 'reset':
             return 'The copy was cleared.';
         case 'not-made':
-            return 'The copy could not be made, so your query did not run.';
+            return 'The copy could not be used, so your query did not run.';
         case 'ended':
             return ENDED[outcome.by];
         case 'refused':
@@ -62,7 +62,7 @@ export const rest = (outcome: Outcome): string | undefined => {
         case 'reset':
             return FRESH;
         case 'not-made':
-            return 'Press "Run it" to try again.';
+            return 'Press "Run it" to try again in a fresh copy of the store.';
         case 'ended':
             return `Any changes you made in the copy are gone. ${FRESH} The store above is untouched.`;
         case 'refused':
@@ -91,8 +91,15 @@ export const notes = (outcome: Outcome): readonly string[] => {
     return said;
 };
 
-/** What a screen reader hears, once, with no value from any row in it. */
-export const spokenOf = (outcome: Outcome) =>
+/** Said of a copy older than the store above. */
+export const CHANGED =
+    'The store above has changed since this copy was made. Reset the copy to see it.';
+
+/**
+ * What a screen reader hears, once, with no value from any row in it. A run on a copy older than
+ * the store says so here, since nothing is said as the store changes.
+ */
+export const spokenOf = (outcome: Outcome, older = false) =>
     [
         headline(outcome),
         outcome.kind === 'answered' &&
@@ -101,6 +108,7 @@ export const spokenOf = (outcome: Outcome) =>
             ? `${sentence(outcome.message.text)} Error ${outcome.code}.`
             : rest(outcome),
         ...notes(outcome),
+        older && CHANGED,
     ]
         .filter(Boolean)
         .join(' ');
@@ -126,7 +134,10 @@ export const logged = (text: string, role: string, ran: Ran): Sent => ({
     ...(ran.kind === 'ended' && { error: new Error(headline(ran)) }),
     ...(ran.kind === 'refused' && { error: replyIn(ran) }),
     ...(ran.kind === 'answered' && {
-        ...((ran.columns ?? ran.changed) !== undefined && { count: ran.found }),
+        ...((ran.columns ?? ran.changed) !== undefined && {
+            count: Math.min(ran.found, MOST_ROWS),
+            more: ran.found > MOST_ROWS,
+        }),
         affected: ran.changed,
     }),
 });

@@ -7,6 +7,7 @@ import {
     replyOf,
     roleName,
     timeIn,
+    totalMs,
     written,
 } from './tries.js';
 
@@ -50,11 +51,21 @@ const counted = (count: number) => `${String(count)} ${count === 1 ? 'row' : 'ro
 const MARKS_OUT = /^(begin|commit|rollback)\b/;
 
 /** What came back for a statement that was answered, or nothing where there is only its time. */
-export const answerOf = ({ text, count, row, affected = 0 }: LoggedStatement) => {
+export const answerOf = ({ text, count, more, row, affected = 0 }: LoggedStatement) => {
     if (count === undefined || MARKS_OUT.test(text)) return undefined;
     if (count === 1 && row !== undefined) return `1 row came back: ${JSON.stringify(row)}`;
+    if (more) return `More than ${counted(count)} came back`;
     if (count > 0) return `${counted(count)} came back`;
     return affected > 0 ? `${counted(affected)} written` : 'No rows';
+};
+
+/**
+ * How long a press's statements took. Postgres answers with an error of its own too, so only one of
+ * the page's own, such as a query it stopped, was no answer from Postgres.
+ */
+export const endedIn = (statements: readonly LoggedStatement[]) => {
+    const ended = statements.some(({ error }) => error !== undefined && !replyOf(error));
+    return `${ended ? 'It ended' : 'Postgres answered'} ${timeIn(totalMs(statements))}.`;
 };
 
 /** A statement as a block draws it: what went, then the error it met or the comments after it. */

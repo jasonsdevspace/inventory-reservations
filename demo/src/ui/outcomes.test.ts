@@ -2,7 +2,16 @@ import { describe, expect, it } from 'vitest';
 
 import type { Answered, Refused } from '../db/copy-worker.js';
 import { createQueryLog } from '../db/query-log.js';
-import { headline, logged, notes, type Outcome, rest, spokenOf, whichRows } from './outcomes.js';
+import {
+    CHANGED,
+    headline,
+    logged,
+    notes,
+    type Outcome,
+    rest,
+    spokenOf,
+    whichRows,
+} from './outcomes.js';
 import { fullLines, mainOf } from './queries.js';
 
 /*
@@ -69,11 +78,21 @@ describe('what is said of an outcome', () => {
             { kind: 'reset' },
         ],
         [
-            'The copy could not be made, so your query did not run. Press "Run it" to try again.',
+            'The copy could not be used, so your query did not run. Press "Run it" to try again in a fresh copy of the store.',
             { kind: 'not-made' },
         ],
     ])('is "%s"', (says, outcome) => {
         expect(spokenOf(outcome)).toBe(says);
+    });
+
+    it.each<[string, Outcome]>([
+        ['Your query found 1 row.', found(1)],
+        [
+            'Postgres answered with an error. permission denied for table reservations. Error 42501.',
+            refusal,
+        ],
+    ])('says "%s" of an older copy, then that the store has changed since', (says, outcome) => {
+        expect(spokenOf(outcome, true)).toBe(`${says} ${CHANGED}`);
     });
 
     it('says when something was cut, and never says a value', () => {
@@ -119,6 +138,8 @@ describe('a run in the query log', () => {
 
     it.each([
         ['select 1 where false', found(0), '-- No rows\n-- in 1.3 ms'],
+        ['select 100', found(100), '-- 100 rows came back\n-- in 1.3 ms'],
+        ['select 101', found(101), '-- More than 100 rows came back\n-- in 1.3 ms'],
         ['insert into t', answer({ changed: 2 }), '-- 2 rows written\n-- in 1.3 ms'],
         ['create table t ()', answer(), '-- in 1.3 ms'],
     ])('says what "%s" got back', async (text, outcome, after) => {

@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import { messages, recordMessages } from './messages.js';
 
@@ -11,7 +11,8 @@ import { messages, recordMessages } from './messages.js';
 const ENDLESS = 'do $$ begin loop end loop; end $$';
 const GONE =
     'Any changes you made in the copy are gone. Your next query runs in a fresh copy of the store. The store above is untouched.';
-const RUNNING = 'Running your query. It is stopped after 5 seconds.';
+const RUNNING = 'Running your query. If it takes longer than 5 seconds, it is stopped.';
+const CHANGED = 'The store above has changed since this copy was made. Reset the copy to see it.';
 
 const panel = (page: Page) => page.getByRole('region', { name: 'Write your own query' });
 const live = (page: Page) => page.getByRole('region', { name: 'Try it yourself' });
@@ -84,15 +85,22 @@ test('says so when the panel cannot load, with the store still working', async (
 test("says so when the copy's code cannot load, and makes the copy on the next press", async ({
     page,
 }) => {
+    await recordMessages(page);
     await visit(page);
     await page.route('**/copy-worker-*.js', (route) => route.abort('connectionreset'));
-    await run(page, 'The copy could not be made, so your query did not run.');
+    await run(page, 'The copy could not be used, so your query did not run.');
+    await expect
+        .poll(async () => (await messages(page)).filter((each) => each !== RUNNING))
+        .toEqual([
+            'The copy could not be used, so your query did not run. Press "Run it" to try again in a fresh copy of the store.',
+        ]);
     await expect(button(page, 'Reset the copy')).toHaveAttribute('aria-disabled', 'true');
     await page.unroute('**/copy-worker-*.js');
     await run(page, 'Your query found 1 row.');
 });
 
 test('finds an order placed above, and says when the store has changed since', async ({ page }) => {
+    await recordMessages(page);
     await visit(page);
     await placeOrder(page, /^Success: Order 1 went through/);
     await run(page, 'Your query found 2 rows.');
@@ -103,18 +111,28 @@ test('finds an order placed above, and says when the store has changed since', a
     ]);
 
     // A refused order changes nothing, so the copy is still the store as it stands.
-    const behind = panel(page).getByText(
-        'The store above has changed since this copy was made. Reset the copy to see it.'
-    );
+    const behind = panel(page).getByText(CHANGED);
+    const reset = button(page, 'Reset the copy');
+    /** What the panel has said, without the words of a run that was slow to start. */
+    const said = async () =>
+        (await messages(page)).filter((each) => /^(Your query|The store)/.test(each));
     await placeOrder(page, 'Order 2 was refused. None are left to sell.');
     await expect(behind).toHaveCount(0);
+    await expect(reset).toHaveAccessibleDescription('');
     await live(page).getByRole('button', { name: 'Cancel 1 from Order 1' }).click();
     await expect(behind).toBeVisible();
+    await expect(reset).toHaveAccessibleDescription(CHANGED);
+    // Nothing is said as the store changes, and the next run says it with its answer.
+    await expect.poll(said).toEqual(['Your query found 2 rows.']);
     await run(page, 'Your query found 2 rows.');
     await expect(behind).toBeVisible();
+    await expect
+        .poll(said)
+        .toEqual(['Your query found 2 rows.', `Your query found 2 rows. ${CHANGED}`]);
 
-    await button(page, 'Reset the copy').click();
+    await reset.click();
     await expect(behind).toHaveCount(0);
+    await expect(reset).toHaveAccessibleDescription('');
     await run(page, 'Your query found 3 rows.');
 });
 
@@ -205,6 +223,11 @@ for (const { outcome, text, says } of [
         says: 'Your query found 40 rows. These are the first 10.',
     },
     {
+        outcome: 'no rows',
+        text: 'select 1 where false',
+        says: 'Your query ran and found no rows.',
+    },
+    {
         outcome: 'a change',
         text: "insert into reservations (merchant_id, sku, order_id, quantity, reason) values ('acme', 'DEMO-1', 'mine', -1, 'order_placed')",
         says: 'Your query changed 1 row in the copy.',
@@ -218,6 +241,11 @@ for (const { outcome, text, says } of [
         outcome: 'an open transaction',
         text: 'begin',
         says: 'Your query ran. Your query left a transaction open, so it was rolled back.',
+    },
+    {
+        outcome: 'a database that broke',
+        text: 'do $$ begin create function pg_temp.f(int) returns int language plpgsql as $f$ begin return pg_temp.f($1 + 1); end $f$; perform pg_temp.f(1); end $$',
+        says: `The copy failed while it ran your query. ${GONE}`,
     },
 ]) {
     test(`says ${outcome} once, each time, and leaves focus where it was`, async ({ page }) => {
@@ -284,9 +312,16 @@ test('puts an example in the field without running it, and puts typed text back'
     await button(page, 'Delete the history').click();
     await expect(field(page)).toHaveValue('delete from reservations');
     await expect.poll(() => messages(page)).toEqual([said, said]);
+    // Typing since then is swapped for it and kept, while an example as it was put there is not.
+    await field(page).fill('delete from stock');
     await button(page, 'Put back my query').click();
     await expect(field(page)).toHaveValue('select 1 as mine');
     await expect(field(page)).toBeFocused();
+    await button(page, 'Put back my query').click();
+    await expect(field(page)).toHaveValue('delete from stock');
+    await button(page, 'Delete the history').click();
+    await button(page, 'Put back my query').click();
+    await expect(field(page)).toHaveValue('delete from stock');
     await expect(button(page, 'Put back my query')).toHaveCount(0);
     expect(page.workers()).toHaveLength(0);
 });
@@ -359,14 +394,53 @@ test('shows what was cut, and every row it kept when asked', async ({ page }) =>
     await expect(
         panel(page).getByText('Your query found more than 100 rows. These are the first 100.')
     ).toBeVisible();
-    await button(page, 'Show the first 10 rows').click();
+    // Pressed from the end of the rows, it stays on the screen as they go from above it.
+    const fewer = button(page, 'Show the first 10 rows');
+    await fewer.scrollIntoViewIfNeeded();
+    await fewer.focus();
+    await page.keyboard.press('Enter');
     await expect(table(page).getByRole('row')).toHaveCount(11);
+    const again = button(page, 'Show the first 100 rows');
+    await expect(again).toBeFocused();
+    // Not quite the whole of it, since the page scrolls by whole pixels and the button's edge is a
+    // fraction of one.
+    await expect(again).toBeInViewport({ ratio: 0.9 });
 });
 
-test('keeps a marker in a query, an answer and an error out of the log, every request and the address', async ({
+test('shows the running notice and the answer straight under the form, above the queries to try', async ({
     page,
 }) => {
-    // Each marker is built as the statement runs, so finding one in the log finds the answer in it.
+    await visit(page);
+    const examples = panel(page).getByText('More queries to try', { exact: true });
+    await examples.click();
+    /** How far down the page something starts and ends. */
+    const place = async (what: Locator) => {
+        const box = await what.boundingBox();
+        if (!box) throw new Error('it is not drawn');
+        return { top: box.y, bottom: box.y + box.height };
+    };
+    const between = async (shown: Locator) => {
+        expect((await place(shown)).top).toBeGreaterThanOrEqual(
+            (await place(button(page, 'Run it'))).bottom
+        );
+        expect((await place(shown)).bottom).toBeLessThanOrEqual((await place(examples)).top);
+    };
+    await field(page).fill(ENDLESS);
+    await button(page, 'Run it').click();
+    const stop = button(page, 'Stop');
+    await expect(stop).toBeVisible();
+    await between(stop);
+    await stop.click();
+    const stopped = answer(page, 'You stopped your query.');
+    await expect(stopped).toBeVisible();
+    await between(stopped);
+});
+
+test('keeps a query, an answer and an error out of every request and the address, and the answer out of the log', async ({
+    page,
+}) => {
+    // The answer's marker is in capitals only once the statement has run, so finding it in the log
+    // finds the answer there, where the statement and Postgres's error are kept as they are.
     const sent: string[] = [];
     page.on('request', (request) => {
         sent.push(`${request.url()} ${request.postData() ?? ''}`);
@@ -404,6 +478,7 @@ test('keeps a marker in a query, an answer and an error out of the log, every re
     ).toBeVisible();
     await expect(log).toContainText("select 'typed-marker' as word");
     await expect(log).toContainText('1 row came back');
+    await expect(log).toContainText('ERROR-MARKER');
     await expect(log).not.toContainText('ROW-MARKER');
 });
 

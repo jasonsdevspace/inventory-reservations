@@ -17,11 +17,13 @@ import {
     useRef,
     useState,
 } from 'react';
+import { flushSync } from 'react-dom';
 
 import { APP_ROLE } from '../db/boot.js';
 import { createCopy, type Ran } from '../db/copy.js';
 import type { Answered, Refused, Text } from '../db/copy-worker.js';
 import {
+    CHANGED,
     FIRST_ROWS,
     headline,
     logged,
@@ -38,7 +40,7 @@ import { printed } from './tries.js';
 /** The queries to try, the first of which is in the field from the start. */
 const EXAMPLES = [
     {
-        title: 'See every order',
+        title: "See the store's history",
         text: 'select order_id, sku, quantity\nfrom reservations\norder by id desc',
     },
     {
@@ -52,8 +54,12 @@ const EXAMPLES = [
     { title: 'Delete the history', text: 'delete from reservations' },
 ] as const;
 
+/** Whether the text is the visitor's own, and not blank or an example as it was put there. */
+const isTheirs = (text: string) =>
+    text.trim() !== '' && !EXAMPLES.some((each) => each.text === text);
+
 const NEEDS = 'Type a query, or choose an example.';
-const RUNNING = 'Running your query. It is stopped after 5 seconds.';
+const RUNNING = 'Running your query. If it takes longer than 5 seconds, it is stopped.';
 
 /** design-kit's wait before anything says it is busy, so the notice and the button keep one clock. */
 const noticeableMs = () => {
@@ -79,6 +85,7 @@ export const QueryPanel = ({ demo, merchantId, changes }: QueryPanelProps) => {
     const [takenAt, setTakenAt] = useState<number>();
     const [used, setUsed] = useState(false);
     const latest = useRef(changes);
+    const olderId = useId();
     const field = useRef<HTMLTextAreaElement>(null);
     const runButton = useRef<HTMLButtonElement>(null);
     const busyButton = useBusy<HTMLButtonElement>();
@@ -112,9 +119,9 @@ export const QueryPanel = ({ demo, merchantId, changes }: QueryPanelProps) => {
         };
     }, [running]);
 
-    const show = (outcome: Outcome) => {
+    const show = (outcome: Outcome, older = false) => {
         setLast((before) => ({ run: (before?.run ?? 0) + 1, outcome }));
-        say(spokenOf(outcome));
+        say(spokenOf(outcome, older));
     };
 
     /** Readies the copy first, so the log's press holds the visitor's statement and its time alone. */
@@ -150,9 +157,10 @@ export const QueryPanel = ({ demo, merchantId, changes }: QueryPanelProps) => {
         // Read before the copy is taken, so a change that lands meanwhile is never missed.
         const taken = copy.state() === 'none' ? latest.current : takenAt;
         const outcome = await outcomeOf(text);
-        setTakenAt(copy.state() === 'none' ? undefined : taken);
+        const kept = copy.state() !== 'none';
+        setTakenAt(kept ? taken : undefined);
         setRunning(false);
-        show(outcome);
+        show(outcome, kept && taken !== latest.current);
     };
 
     const runByKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -170,20 +178,22 @@ export const QueryPanel = ({ demo, merchantId, changes }: QueryPanelProps) => {
     };
 
     const choose = (example: string) => {
-        if (text.trim() !== '' && !EXAMPLES.some((each) => each.text === text)) setTyped(text);
+        if (isTheirs(text)) setTyped(text);
         setText(example);
         setError(undefined);
         say('Example put in the field.');
     };
 
+    /** Swaps the two where the visitor has typed since, so neither is lost. */
     const putBack = () => {
         if (typed === undefined) return;
         setText(typed);
-        setTyped(undefined);
+        setTyped(isTheirs(text) ? text : undefined);
         setError(undefined);
         field.current?.focus();
     };
 
+    const older = takenAt !== undefined && takenAt !== changes;
     return (
         <div className="dk-stack">
             <p className="dk-note">
@@ -214,16 +224,27 @@ export const QueryPanel = ({ demo, merchantId, changes }: QueryPanelProps) => {
                         Run it
                     </Button>
                     {used && (
-                        <Button off={running || takenAt === undefined} onClick={reset}>
+                        <Button
+                            off={running || takenAt === undefined}
+                            aria-describedby={older ? olderId : undefined}
+                            onClick={reset}
+                        >
                             Reset the copy
                         </Button>
                     )}
                 </div>
             </form>
-            {takenAt !== undefined && takenAt !== changes && (
-                <p className="dk-note">
-                    The store above has changed since this copy was made. Reset the copy to see it.
+            {older && (
+                <p className="dk-note" id={olderId}>
+                    {CHANGED}
                 </p>
+            )}
+            {running && noticeable ? (
+                <Callout ref={notice} actions={<Button onClick={() => copy.end()}>Stop</Button>}>
+                    {RUNNING}
+                </Callout>
+            ) : (
+                last && <Answer key={last.run} outcome={last.outcome} />
             )}
             <details>
                 <summary>More queries to try</summary>
@@ -236,29 +257,23 @@ export const QueryPanel = ({ demo, merchantId, changes }: QueryPanelProps) => {
                     {typed !== undefined && <Button onClick={putBack}>Put back my query</Button>}
                 </div>
             </details>
-            {running && noticeable ? (
-                <Callout ref={notice} actions={<Button onClick={() => copy.end()}>Stop</Button>}>
-                    {RUNNING}
-                </Callout>
-            ) : (
-                last && <Answer key={last.run} outcome={last.outcome} />
-            )}
             <details>
                 <summary>How the copy works</summary>
                 <div className="dk-stack dk-stack-heading">
                     <p>
-                        The copy is the store as it stood when you first ran a query. "Reset the
-                        copy" takes a new one. Reloading the page brings back the demo&apos;s
-                        original data, without your orders.
+                        The copy is the store as it stood when your query first needed one. After
+                        you press "Reset the copy", or a query is stopped, your next query takes a
+                        new one. Reloading the page brings back the demo&apos;s original data,
+                        without your orders.
                     </p>
                     <p>
                         Each query starts as <code translate="no">{APP_ROLE}</code>, the
-                        store&apos;s login, for the store chosen above. A query here can switch to
-                        another login. The real service cannot.
+                        store&apos;s login, which sees stock and orders only for the store chosen
+                        above. A query here can switch to another login. The real service cannot.
                     </p>
                     <p>
-                        A query is stopped after 5 seconds. An answer holds up to 100 rows, and long
-                        values are cut.
+                        A query that takes longer than 5 seconds is stopped. An answer holds up to
+                        100 rows, and long values are cut.
                     </p>
                 </div>
             </details>
@@ -347,6 +362,12 @@ const Rows = ({
 }) => {
     const id = useId();
     const [all, setAll] = useState(false);
+    const toggle = useRef<HTMLButtonElement>(null);
+    const showAll = (next: boolean) => {
+        // Drawn before the button is looked for, since the rows that go are all above it.
+        flushSync(() => setAll(next));
+        if (!next) toggle.current?.scrollIntoView({ block: 'nearest' });
+    };
     const { rows, found } = answer;
     const shown = all ? rows : rows.slice(0, FIRST_ROWS);
     const more =
@@ -394,7 +415,7 @@ const Rows = ({
             </div>
             {children}
             {rows.length > FIRST_ROWS && (
-                <Button text small onClick={() => setAll(!all)}>
+                <Button ref={toggle} text small onClick={() => showAll(!all)}>
                     {all ? `Show the first ${String(FIRST_ROWS)} rows` : more}
                 </Button>
             )}
