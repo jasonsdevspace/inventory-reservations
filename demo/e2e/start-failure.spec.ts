@@ -66,7 +66,7 @@ for (const { how, fail, says } of FAILURES) {
                 await expect(page.getByText(/^Starting the demo's database/)).toHaveCount(0);
 
                 await page.getByRole('button', { name: 'Next step' }).click();
-                await expect(page.getByText(/^Step 2 of/)).toBeVisible();
+                await expect(page.getByText(/^Step 2 of/).filter({ visible: true })).toBeVisible();
                 await expect(page.getByRole('img', { name: /^Hot product/ }).first()).toBeVisible();
                 await page.unroute(`**/${file}`);
             });

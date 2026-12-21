@@ -127,6 +127,8 @@ for (const theme of THEMES) {
                 name: 'Working with DEMO-1',
             })
         ).toBeVisible({ timeout: 60_000 });
+        // The race's second choice sits in a closed disclosure, so it is opened to be measured.
+        await page.getByText('Compare another approach').click();
         const demo = await weakestEdges(page);
         const radios = await radioEdges(page);
         // The merchant and the product are each a set of radios, one of them chosen.
@@ -147,6 +149,11 @@ for (const theme of THEMES) {
         const next = race.getByRole('button', { name: 'Next step' });
         for (let step = 0; step < 8 && (await next.isEnabled()); step += 1) await next.click();
         await expect(next).toHaveAttribute('aria-disabled', 'true');
+        // An accent button's ground fades out as it turns off, so its colors are read once drawn.
+        await page.evaluate(
+            `Promise.all([...document.querySelectorAll('button')].flatMap((button) =>
+                button.getAnimations().map((animation) => animation.finished)))`
+        );
         const off = await page.evaluate<
             { label: string; opacity: string; text: number }[]
         >(`(() => {
@@ -188,7 +195,8 @@ test('rings every link and control the keyboard reaches, in the accent color', a
         probe.remove();
         return color;
     })()`);
-    // The skip link, then the strip's links, then the page's own links and the race's buttons.
+    // The skip link, then the strip's links, then the page's own links and the race's choices,
+    // disclosures and buttons.
     const seen = new Set<string>();
     for (let press = 0; press < 12; press += 1) {
         await page.keyboard.press('Tab');
@@ -208,7 +216,7 @@ test('rings every link and control the keyboard reaches, in the accent color', a
             color: accentRgb,
         });
     }
-    expect([...seen].sort()).toEqual(['a', 'button']);
+    expect([...seen].sort()).toEqual(['a', 'button', 'input', 'summary']);
 });
 
 test('lets the keyboard skip past the strip to the demo', async ({ page, isMobile }) => {
