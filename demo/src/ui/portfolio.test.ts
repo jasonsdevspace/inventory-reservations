@@ -14,7 +14,14 @@ import notFoundHtml from '../../404.html?raw';
 import aboutHtml from '../../about/index.html?raw';
 import indexHtml from '../../index.html?raw';
 import { App } from './App.js';
-import { ABOUT_URL, PRIVACY_NOTICE, PRIVACY_URL, REPO_URL } from './Portfolio.js';
+import {
+    ABOUT_URL,
+    BENCHMARK_URL,
+    DECISIONS_URL,
+    PRIVACY_NOTICE,
+    PRIVACY_URL,
+    REPO_URL,
+} from './Portfolio.js';
 
 /*
  * The strip, the footer and the skip link say whose demo this is, and they are the design kit's.
@@ -82,11 +89,37 @@ describe('whose demo this is', () => {
         expect(html.indexOf('class="dk-strip"')).toBeLessThan(html.indexOf('<main'));
     });
 
-    it('names the source once above the fold, with the records and the benchmark beside it', () => {
-        const intro = piece(html, 'ul', 'dk-pills');
-        expect(intro).not.toContain('Source on GitHub');
-        expect(intro).toContain('Decision records');
-        expect(intro).toContain('Benchmark');
+    it('opens with the problem in plain words, with How it works its one link', () => {
+        // The opening is everything in the page before the race, its first panel.
+        const opening = html.slice(html.indexOf('<main'), html.indexOf('<section'));
+        expect(links(opening)).toEqual([
+            { href: ABOUT_URL, current: undefined, words: 'How it works' },
+        ]);
+        expect(words(opening)).toMatch(/two shoppers/i);
+        expect(words(opening)).toMatch(/the last item/);
+        expect(words(opening)).not.toMatch(/ledger|append-only|postgres/i);
+        // The repository's name is the small line above the heading, never the heading itself.
+        expect(opening.indexOf('>inventory-reservations</p>')).toBeGreaterThan(-1);
+        expect(opening.indexOf('>inventory-reservations</p>')).toBeLessThan(opening.indexOf('<h1'));
+    });
+
+    it('gives the records and the benchmark results a line for engineers above the benchmark', () => {
+        const above = html.slice(0, html.indexOf('<section class="dk-panel" id="benchmark"'));
+        const line = [...above.matchAll(/<p[\s>][\s\S]*?<\/p>/g)].at(-1)?.[0] ?? '';
+        expect(words(line)).toMatch(/^For engineers/);
+        expect(links(line)).toEqual([
+            { href: DECISIONS_URL, current: undefined, words: 'decision records' },
+            { href: BENCHMARK_URL, current: undefined, words: 'benchmark results' },
+        ]);
+    });
+
+    it('titles and describes the page as its heading and opening do', () => {
+        const heading = words(/<h1[^>]*>[\s\S]*?<\/h1>/.exec(html)?.[0] ?? '');
+        expect(heading).not.toBe('');
+        expect(/<title>([^<]*)<\/title>/.exec(indexHtml)?.[1]).toBe(heading);
+        const description = /<meta\s+name="description"\s+content="([^"]*)"/.exec(indexHtml)?.[1];
+        expect(description).toMatch(/^Two shoppers buy the last item/);
+        expect(description).not.toMatch(/ledger|append-only|postgres/i);
     });
 
     it('ends with the kit footer, its links and then what the site counts and the privacy notice', () => {
@@ -96,7 +129,7 @@ describe('whose demo this is', () => {
         // which the strip already says. Each dot between the links is held to the link before it
         // by a space that does not break.
         expect(lines(footer)).toEqual([
-            'How it works\u00a0· Source on GitHub\u00a0· MIT license',
+            'How it works\u00a0· Source on GitHub\u00a0· MIT license\u00a0· Decision records\u00a0· Benchmark results',
             `${PRIVACY_NOTICE} Privacy`,
         ]);
         expect(PRIVACY_NOTICE).toBe(
@@ -108,6 +141,8 @@ describe('whose demo this is', () => {
             { href: ABOUT_URL, current: undefined, words: 'How it works' },
             { href: REPO_URL, current: undefined, words: 'Source on GitHub' },
             { href: LICENSE_URL, current: undefined, words: 'MIT license' },
+            { href: DECISIONS_URL, current: undefined, words: 'Decision records' },
+            { href: BENCHMARK_URL, current: undefined, words: 'Benchmark results' },
             { href: PRIVACY_URL, current: undefined, words: 'Privacy' },
         ]);
         // The portfolio and the profile are the strip's to link, from its first link.

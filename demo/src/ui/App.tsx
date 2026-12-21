@@ -5,7 +5,7 @@ import { bootDemoDatabase, type DemoDatabase } from '../db/boot.js';
 import { downloadDatabaseFiles } from '../db/files.js';
 import { Benchmark } from './Benchmark.js';
 import { Demo } from './Demo.js';
-import { ABOUT_URL, Footer, REPO_URL, Strip } from './Portfolio.js';
+import { ABOUT_URL, BENCHMARK_URL, DECISIONS_URL, Footer, Strip } from './Portfolio.js';
 import { Race } from './Race.js';
 
 type Boot =
@@ -98,27 +98,19 @@ export const App = () => {
             <SkipLink />
             <Strip />
             <main id="main-content" tabIndex={-1} className="dk-page">
-                <h1>inventory-reservations</h1>
+                <p className="dk-eyebrow dk-eyebrow-as-written">inventory-reservations</p>
+                <h1>Two shoppers want the last item. Exactly one gets it.</h1>
                 <p className="dk-lead">
-                    An inventory ledger that keeps two customers from buying the last unit. Stock is
-                    an append-only history rather than a number that gets changed, and the moment
-                    two orders arrive together is handled by the database, not by hope.
+                    When two shoppers buy the last item at the same moment, a store can sell it
+                    twice. Here, one of them gets it and the other is told it is gone. Try it, then
+                    try to break it. A real database runs in this page, and there is nothing to
+                    install.
                 </p>
-                <ul className="dk-pills" role="list">
-                    <li>
-                        <a className="dk-pill" href={`${REPO_URL}/tree/main/docs/decisions`}>
-                            Decision records
-                        </a>
-                    </li>
-                    <li>
-                        <a
-                            className="dk-pill"
-                            href={`${REPO_URL}/blob/main/docs/benchmarks/results.md`}
-                        >
-                            Benchmark
-                        </a>
-                    </li>
-                </ul>
+                <p>
+                    <a className="dk-button" href={ABOUT_URL}>
+                        How it works
+                    </a>
+                </p>
 
                 <Race />
 
@@ -129,8 +121,8 @@ export const App = () => {
                         <h2 className="dk-panel-title">Run the service</h2>
                         {boot.state === 'starting' ? (
                             <p className="dk-note">
-                                Starting Postgres in your browser and applying the service's schema.
-                                This downloads about 5 MB the first time. While it starts,{' '}
+                                Starting the demo's database in your browser. The first visit
+                                downloads about 5 MB. While it starts,{' '}
                                 <a href={ABOUT_URL}>read how it works</a>.
                             </p>
                         ) : null}
@@ -142,6 +134,10 @@ export const App = () => {
                     </section>
                 )}
 
+                <p>
+                    For engineers: the <a href={DECISIONS_URL}>decision records</a> and the{' '}
+                    <a href={BENCHMARK_URL}>benchmark results</a>.
+                </p>
                 <Benchmark />
             </main>
             <Footer />
