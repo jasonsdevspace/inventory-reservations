@@ -122,7 +122,9 @@ jobs:
     demo:
         name: Browser tests
         runs-on: ubuntu-26.04
-        timeout-minutes: 15
+        # The limit ends a stuck run. The browser tests take their turns, so a slow runner needs well
+        # over the time a usual run takes.
+        timeout-minutes: 25
         env:
             DEMO_BASE: /inventory-reservations/
         defaults:
