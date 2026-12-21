@@ -350,6 +350,106 @@ test('reads each answer once as its own message, a repeated one again, and no de
         ]);
 });
 
+test('places an order when Enter is pressed in the quantity', async ({ page }) => {
+    await visit(page);
+    const live = await ready(page);
+    await live.getByRole('spinbutton', { name: 'Quantity' }).press('Enter');
+    await expect(
+        live.getByRole('list', { name: 'Answers' }).getByText('Order 1 went through')
+    ).toBeVisible();
+});
+
+test('shows "Start here" only while the last item is chosen, the only item it is true for', async ({
+    page,
+}) => {
+    await visit(page);
+    const live = await ready(page);
+    const lead = live.getByText('Start here.');
+    const item = (name: RegExp) =>
+        live.getByRole('radiogroup', { name: 'Choose an item' }).getByRole('radio', { name });
+    await expect(lead).toBeVisible();
+    await item(/^An item in stock/).check();
+    await expect(lead).toBeHidden();
+    await item(/^The last item/).check();
+    await expect(lead).toBeVisible();
+
+    // Globex has no last item, so the lead stays away there, and comes back with Acme.
+    await live.getByText('More to try', { exact: true }).click();
+    const store = (name: string) =>
+        live.getByRole('radiogroup', { name: 'Store' }).getByRole('radio', { name });
+    await store('Globex Corporation').check();
+    await expect(item(/^An item in stock\s*,\s*11 available of 11/)).toBeChecked();
+    await expect(lead).toBeHidden();
+    await store('Acme Supply Co').check();
+    await expect(item(/^The last item/)).toBeChecked();
+    await expect(lead).toBeVisible();
+});
+
+test('says which stock is shown when a store is chosen, and keeps "More to try" open', async ({
+    page,
+}) => {
+    await recordMessages(page);
+    await visit(page);
+    const live = await ready(page);
+    const more = live.locator('details').filter({ has: page.getByText('More to try') });
+    await live.getByText('More to try', { exact: true }).click();
+    await live
+        .getByRole('radiogroup', { name: 'Store' })
+        .getByRole('radio', { name: 'Globex Corporation' })
+        .check();
+    await expect
+        .poll(() => messages(page))
+        .toEqual(["Globex Corporation's stock is shown. An item in stock is chosen."]);
+    await expect(more).toHaveAttribute('open', '');
+    await expect(
+        live
+            .getByRole('radiogroup', { name: 'Store' })
+            .getByRole('radio', { name: 'Globex Corporation' })
+    ).toBeChecked();
+});
+
+test('takes a cart in the order the page on how it works suggests, after the first step', async ({
+    page,
+}) => {
+    // The guide's order: the first step, then an item that still has some left, then the cart.
+    await page.goto('./about/');
+    await expect(
+        page.getByRole('link', {
+            name: 'Choose an item that still has some left, then open "More to try", press "Hold it in a cart" and wait a minute.',
+        })
+    ).toBeVisible();
+
+    await visit(page);
+    const live = await ready(page);
+    const place = live.getByRole('button', { name: 'Place an order' });
+    const answers = live.getByRole('list', { name: 'Answers' }).getByRole('listitem');
+    for (const count of [1, 2]) {
+        await place.click();
+        await expect(answers).toHaveCount(count);
+        // The button is busy until the store has answered and the counts are read again.
+        await expect(place).not.toHaveAttribute('aria-disabled', 'true');
+    }
+    await expect(answers.first()).toContainText('Order 2 was refused. None are left to sell.');
+
+    // A cart for the last item now is refused, with the next step in the refusal.
+    await live.getByText('More to try', { exact: true }).click();
+    const hold = live.getByRole('button', { name: 'Hold it in a cart' });
+    await hold.click();
+    await expect(answers.first()).toContainText(
+        'Cart 1 was refused. None are left to sell. Choose an item that still has some left.'
+    );
+    await expect(hold).not.toHaveAttribute('aria-disabled', 'true');
+
+    await live
+        .getByRole('radiogroup', { name: 'Choose an item' })
+        .getByRole('radio', { name: /^An item in stock/ })
+        .check();
+    await hold.click();
+    await expect(answers.first()).toContainText(
+        'Cart 2 holds 1 for a minute while the shopper pays.'
+    );
+});
+
 test('the explainer reads without the database, audits clean, and lands a reader on a late section', async ({
     page,
 }) => {

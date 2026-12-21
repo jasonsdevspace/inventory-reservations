@@ -100,6 +100,8 @@ interface Press {
     readonly done: (entries: readonly LedgerEntry[]) => string;
     /** What is said when the store could not answer at all. */
     readonly failed: string;
+    /** What to do next when nothing is left to sell, where the visitor can do something. */
+    readonly whenNoneLeft?: string;
 }
 
 /**
@@ -166,9 +168,15 @@ const describe = (press: Press, outcome: Outcome): Report => {
                 return { tone: 'ok', text: press.done(result.entries), detail: result.entries };
             }
             const refusal = because(result.rejection, subject);
+            const next =
+                press.whenNoneLeft &&
+                result.rejection.kind === 'insufficient_salable' &&
+                result.rejection.available <= 0
+                    ? ` ${press.whenNoneLeft}`
+                    : '';
             return {
                 tone: 'refused',
-                text: refusal.text,
+                text: `${refusal.text}${next}`,
                 detail: result.rejection,
                 ...(refusal.saysRefused ? { prefix: '' } : {}),
             };
@@ -196,6 +204,18 @@ const describe = (press: Press, outcome: Outcome): Report => {
     }
 };
 
+/** A cart needs an item with some left, which the first step has used up on the last item. */
+const CHOOSE_FIRST = 'First, choose an item that still has some left.';
+const CHOOSE_ANOTHER = 'Choose an item that still has some left.';
+
+/** What is said when the visitor chooses a store, once its stock is shown. */
+const STORE_SHOWN = (store: string, item: string) =>
+    `${store}'s stock is shown. ${item} is chosen.`;
+
+/** What is said when a store's stock could not be read. */
+const STORE_FAILED = (store: string, shown: string) =>
+    `${store}'s stock could not be read. ${shown}'s is still shown. Choose ${store} again.`;
+
 /** The kit's tone for each kind of answer. */
 export const TONES = {
     ok: 'success',
@@ -221,6 +241,9 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
     const say = useStatus();
     const titleId = useId();
     const [merchantId, setMerchantId] = useState<string>(DEMO_MERCHANTS[0].id);
+    // The store the visitor chose, shown on its radio at once, while the panel goes on showing the
+    // store it shows until the chosen one's stock has been read.
+    const [chosenStore, setChosenStore] = useState<string>(DEMO_MERCHANTS[0].id);
     const skus = useMemo(() => itemsOf(merchantId), [merchantId]);
     const [sku, setSku] = useState(() => openingItem(DEMO_MERCHANTS[0].id));
     const [inventories, setInventories] = useState<Record<string, Inventory>>({});
@@ -357,6 +380,7 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                 done: () =>
                     `${subject} holds ${String(asked)} for a minute while the shopper pays.`,
                 failed: `${subject} could not be filled. Try again.`,
+                whenNoneLeft: CHOOSE_ANOTHER,
             },
             () =>
                 demo.store.placeHold(
@@ -436,10 +460,21 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
     // The new store's stock is read before it is shown, so the panel never leaves the page while
     // it loads, which would close "More to try" under the store choice just pressed.
     const chooseStore = async (id: string) => {
-        const next = await read(id, itemsOf(id));
-        setMerchantId(id);
-        setSku(openingItem(id));
-        setInventories(next);
+        const store = DEMO_MERCHANTS.find((merchant) => merchant.id === id)?.name ?? id;
+        setChosenStore(id);
+        try {
+            const next = await read(id, itemsOf(id));
+            const item = openingItem(id);
+            setMerchantId(id);
+            setSku(item);
+            setInventories(next);
+            say(STORE_SHOWN(store, itemName(item)));
+        } catch (error) {
+            const shown =
+                DEMO_MERCHANTS.find((merchant) => merchant.id === merchantId)?.name ?? merchantId;
+            setChosenStore(merchantId);
+            report({ tone: 'failed', text: STORE_FAILED(store, shown), detail: String(error) });
+        }
     };
 
     return (
@@ -451,10 +486,12 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                     real.
                 </p>
             </div>
-            <p className="dk-lead">
-                <strong>Start here.</strong> Press "Place an order" twice, once for each shopper.
-                The first gets the last item, and the second is told none are left.
-            </p>
+            {sku === FIRST_ITEM && (
+                <p className="dk-lead">
+                    <strong>Start here.</strong> Press "Place an order" twice, once for each
+                    shopper. The first gets the last item, and the second is told none are left.
+                </p>
+            )}
 
             {current && (
                 <section className="dk-panel" aria-labelledby={titleId}>
@@ -463,22 +500,31 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                     </h3>
                     <Breakdown inventory={current} />
 
-                    <InputField
-                        label="Quantity"
-                        type="number"
-                        min={1}
-                        max={50}
-                        measure="short"
-                        value={quantity}
-                        onChange={(event) =>
-                            setQuantity(Math.max(1, Number(event.target.value) || 1))
-                        }
-                        action={
-                            <Button accent busy={busy} onClick={() => void placeOrder()}>
-                                Place an order
-                            </Button>
-                        }
-                    />
+                    {/* A form, as design-kit's reference writes a field with an action, so Enter in
+                        the quantity places the order as the button does. */}
+                    <form
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            void placeOrder();
+                        }}
+                    >
+                        <InputField
+                            label="Quantity"
+                            type="number"
+                            min={1}
+                            max={50}
+                            measure="short"
+                            value={quantity}
+                            onChange={(event) =>
+                                setQuantity(Math.max(1, Number(event.target.value) || 1))
+                            }
+                            action={
+                                <Button type="submit" accent busy={busy}>
+                                    Place an order
+                                </Button>
+                            }
+                        />
+                    </form>
 
                     <details>
                         <summary>
@@ -500,7 +546,7 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                             </Try>
                             <Try
                                 title="The cart that walked away"
-                                explains="A cart holds the item for a minute while the shopper pays. If time runs out, it goes back on sale."
+                                explains={`A cart holds the item for a minute while the shopper pays. If time runs out, it goes back on sale. ${CHOOSE_FIRST}`}
                             >
                                 <div className="dk-actions">
                                     <Button off={busy} onClick={() => void placeHold()}>
@@ -519,7 +565,7 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                                     choices={DEMO_MERCHANTS.map((merchant) => ({
                                         value: merchant.id,
                                         label: merchant.name,
-                                        checked: merchant.id === merchantId,
+                                        checked: merchant.id === chosenStore,
                                         onChange: () => void chooseStore(merchant.id),
                                     }))}
                                 />

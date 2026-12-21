@@ -43,8 +43,9 @@ the right place.
   protection", then "Next step" to the end, then press "Row lock" and do it again.
 - **[A second try with the same receipt](https://jasonsdevspace.com/inventory-reservations/#live).**
   Place an order, then open "More to try" and press "Retry the last order".
-- **[The cart that walked away](https://jasonsdevspace.com/inventory-reservations/#live).** Open
-  "More to try", press "Hold it in a cart" and wait a minute.
+- **[The cart that walked away](https://jasonsdevspace.com/inventory-reservations/#live).** Choose
+  an item that still has some left, then open "More to try", press "Hold it in a cart" and wait a
+  minute.
 - **[The number somebody edited](https://jasonsdevspace.com/inventory-reservations/#rules).** Under
   "Try to break it", press "Try it" on "Edit a ledger entry as the service", then on "Edit it as the
   database owner".
