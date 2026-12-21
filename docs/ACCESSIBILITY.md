@@ -13,8 +13,9 @@ Each of these runs in CI on every pull request, against the demo built as it is 
 finding fails the pull request.
 
 - **Automated audits.** axe audits the demo page once Postgres has started in it, again after an
-  order is placed and the store switched, and the page on how it works, each in Chromium at a
-  desktop size and a phone size.
+  order is placed and the store switched, "Write your own query" with rows, an error, a running query
+  and a stopped one on show, and the page on how it works, each in Chromium at a desktop size and a
+  phone size.
 - **The not-found page.** axe audits it in the light theme and the dark one, at 1280 pixels wide,
   and at 320 at one and two times the text size, where it does not scroll sideways. Its skip link is
   held there too, the two links in its content are at least 24 pixels tall, and it is opened with
@@ -31,6 +32,9 @@ finding fails the pull request.
   there. On the demo page, the first stops the keyboard reaches, from the skip link through the
   strip and the page's own links to the buttons of "Two shoppers, one item", each show a solid focus
   ring in the accent color.
+- **A query of the visitor's own.** Each way a query can end is announced once, without the rows it
+  found. A run leaves focus where it was, and when the button that stops a query goes away under
+  focus, focus moves to "Run it".
 - **Target size.** Every disclosure summary on the demo page, the link drawn as a button on each
   page and the link in the header of the page on how it works are measured at 24 pixels tall or
   more. Lighthouse checks the size and spacing of every other target that shows on both pages.
