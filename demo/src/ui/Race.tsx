@@ -1,5 +1,5 @@
-import { Button, Callout } from '@jasonsdevspace/design-kit/react';
-import { useState } from 'react';
+import { Button, Callout, useFocusAfterDraw } from '@jasonsdevspace/design-kit/react';
+import { useRef, useState } from 'react';
 
 import { REPO_URL } from './Portfolio.js';
 import { type Buyer, type BuyerState, RACES, type Strategy } from './race-script.js';
@@ -47,11 +47,30 @@ export const Race = () => {
     const [index, setIndex] = useState(0);
     const race = RACES[strategy];
     const step = race.steps[index];
-    const finished = index === race.steps.length - 1;
+    const last = race.steps.length - 1;
+    const finished = index === last;
+    const startOver = useRef<HTMLButtonElement>(null);
+    const nextStep = useRef<HTMLButtonElement>(null);
+    const focusAfterDraw = useFocusAfterDraw();
 
     const choose = (next: Strategy) => {
         setStrategy(next);
         setIndex(0);
+    };
+
+    // The last step marks "Next step" off, so focus goes on to "Start over", where the visitor
+    // carries on. The verdict is a live callout, which is never given focus.
+    const advance = () => {
+        const next = index + 1;
+        setIndex(next);
+        if (next === last) focusAfterDraw(() => startOver.current);
+    };
+
+    // Step 1 marks "Back" and "Start over" off, so a press that returns there sends focus on to
+    // "Next step" rather than leaving it on a control that is off.
+    const goTo = (target: number) => {
+        setIndex(target);
+        if (target === 0) focusAfterDraw(() => nextStep.current);
     };
 
     if (!step) return null;
@@ -120,25 +139,25 @@ export const Race = () => {
 
             {finished &&
                 (race.accepted > 1 ? (
-                    <Callout tone="danger">
+                    <Callout tone="danger" live="status">
                         Oversold. {race.accepted} orders were accepted for one unit, and available
                         stock is now {race.finalAvailable}.
                     </Callout>
                 ) : (
-                    <Callout tone="success">
+                    <Callout tone="success" live="status">
                         Sold exactly once. One order was accepted and the other buyer was told
                         nothing is left.
                     </Callout>
                 ))}
 
             <div className="dk-actions">
-                <Button off={index === 0} onClick={() => setIndex(index - 1)}>
+                <Button off={index === 0} onClick={() => goTo(index - 1)}>
                     Back
                 </Button>
-                <Button off={finished} onClick={() => setIndex(index + 1)}>
+                <Button ref={nextStep} off={finished} onClick={advance}>
                     Next step
                 </Button>
-                <Button off={index === 0} onClick={() => setIndex(0)}>
+                <Button ref={startOver} off={index === 0} onClick={() => goTo(0)}>
                     Start over
                 </Button>
             </div>

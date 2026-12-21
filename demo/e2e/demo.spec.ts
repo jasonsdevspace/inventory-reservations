@@ -145,6 +145,90 @@ test('walks the race to its end: oversold without protection, sold once with a l
     await expect(race.getByText(/^Step 1 of \d+, buyer A$/)).toBeVisible();
 });
 
+/**
+ * Records the words each live region on the page gains, from the moment the page starts. A screen
+ * reader reads a live region's words when they change, not words that arrive with the region
+ * itself, so a region first seen with words in it records nothing until they change. The script is
+ * written as text, since the tests compile without the browser's types.
+ */
+const recordAnnouncements = (page: Page) =>
+    page.addInitScript(`
+        const heard = [];
+        const before = new Map();
+        const live =
+            '[aria-live]:not([aria-live="off"]), [role="status"], [role="alert"], [role="log"]';
+        new MutationObserver(() => {
+            for (const region of document.querySelectorAll(live)) {
+                const words = (region.textContent ?? '').replace(/\\s+/g, ' ').trim();
+                const was = before.get(region);
+                if (was !== undefined && was !== words && words !== '') heard.push(words);
+                before.set(region, words);
+            }
+        }).observe(document, { childList: true, subtree: true, characterData: true });
+        window.heard = heard;
+    `);
+
+const announcements = (page: Page) => page.evaluate<string[]>('window.heard');
+
+for (const { strategy, verdict } of [
+    { strategy: 'No protection', verdict: /^Error: Oversold\. 2 orders were accepted/ },
+    { strategy: 'Row lock', verdict: /^Success: Sold exactly once\./ },
+]) {
+    test(`announces the race's verdict once when it ends with ${strategy}`, async ({ page }) => {
+        await recordAnnouncements(page);
+        await visit(page);
+        const race = page.getByRole('region', { name: 'Two buyers, one unit' });
+        await race.getByRole('button', { name: strategy }).click();
+        await expect(race.getByText(/^Step 1 of \d+, buyer A$/)).toBeVisible();
+        await stepToTheEnd(page);
+
+        const verdicts = async () =>
+            (await announcements(page)).filter((words) => /Oversold|Sold exactly once/.test(words));
+        await expect.poll(verdicts).toHaveLength(1);
+        // The callout puts its words in a tenth of a second after it mounts, so half a second
+        // later is past any second time they could be put in.
+        await page.waitForTimeout(500);
+        const heard = await verdicts();
+        expect(heard).toHaveLength(1);
+        expect(heard[0]).toMatch(verdict);
+    });
+}
+
+test('moves focus to "Start over" when the race ends, stepped by keyboard', async ({ page }) => {
+    await visit(page);
+    const race = page.getByRole('region', { name: 'Two buyers, one unit' });
+    const next = race.getByRole('button', { name: 'Next step' });
+    await next.focus();
+    // Bounded as stepToTheEnd is. Enter presses whatever has focus, as a visitor's key would, so
+    // focus is checked on "Next step" before each press.
+    for (let step = 0; step < 8 && (await next.isEnabled()); step += 1) {
+        await expect(next).toBeFocused();
+        await page.keyboard.press('Enter');
+    }
+    await expect(next).toBeDisabled();
+    await expect(race.getByRole('button', { name: 'Start over' })).toBeFocused();
+});
+
+// "Start over", and "Back" from the second step, take the race to step 1, which turns both off, so
+// focus goes on to "Next step" rather than staying on a control that is off.
+for (const { pressed, steps } of [
+    { pressed: 'Start over', steps: 2 },
+    { pressed: 'Back', steps: 1 },
+]) {
+    test(`moves focus to "Next step" when "${pressed}" returns the race to step 1`, async ({
+        page,
+    }) => {
+        await visit(page);
+        const race = page.getByRole('region', { name: 'Two buyers, one unit' });
+        const next = race.getByRole('button', { name: 'Next step' });
+        for (let step = 0; step < steps; step += 1) await next.click();
+        await race.getByRole('button', { name: pressed }).focus();
+        await page.keyboard.press('Enter');
+        await expect(race.getByText(/^Step 1 of \d+, buyer A$/)).toBeVisible();
+        await expect(next).toBeFocused();
+    });
+}
+
 test('places an order for Acme, switches to Globex, and still has no audit findings', async ({
     page,
 }) => {
