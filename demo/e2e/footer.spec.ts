@@ -35,10 +35,12 @@ for (const path of PAGES) {
 
         const lines = footer.locator('p');
         await expect(lines).toHaveCount(2);
+        // The demo's own footer adds the records and the results, which its opening leaves out.
         await expect(lines.nth(0).getByRole('link')).toHaveText([
             'How it works',
             'Source on GitHub',
             'MIT license',
+            ...(path === './' ? ['Decision records', 'Benchmark results'] : []),
         ]);
         const notice = lines.nth(1);
         await expect(notice).toHaveText(
