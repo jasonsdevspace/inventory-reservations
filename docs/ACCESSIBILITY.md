@@ -22,7 +22,8 @@ finding fails the pull request.
   script turned off.
 - **Edges of controls.** Every button and text field that is not unavailable on both pages, and the
   link drawn as a button that opens the demo, holds its edge at 3 to 1 against what it sits on and
-  against its own fill, in the light theme and the dark one. Where its fill is its edge, as on the
+  against its own fill, in the light theme and the dark one. "Write your own query" is open there,
+  first with rows on show and then with a query running. Where its fill is its edge, as on the
   accent button, the fill holds 3 to 1 against what it sits on. The skip link, shown only while it
   has focus, holds its focus ring at 3 to 1.
 - **Unavailable buttons.** The "Next step" button in "Two shoppers, one item", when unavailable, is
@@ -33,16 +34,19 @@ finding fails the pull request.
   strip and the page's own links to the buttons of "Two shoppers, one item", each show a solid focus
   ring in the accent color.
 - **A query of the visitor's own.** Each way a query can end is announced once, without the rows it
-  found. A run leaves focus where it was, and when the button that stops a query goes away under
-  focus, focus moves to "Run it".
-- **Target size.** Every disclosure summary on the demo page, the link drawn as a button on each
-  page and the link in the header of the page on how it works are measured at 24 pixels tall or
-  more. Lighthouse checks the size and spacing of every other target that shows on both pages.
+  found: rows, no rows, a change, an error, a stop by time or by press, and a copy that failed or
+  could not be used. Where the store has changed since the copy was made, that announcement says so
+  too, and the button that resets the copy is described by it. A run leaves focus where it was, and
+  when the button that stops a query goes away under focus, focus moves to "Run it".
+- **Target size.** Every disclosure summary on the demo page, with an order placed and with rows and
+  then an error in "Write your own query", the link drawn as a button on each page and the link in
+  the header of the page on how it works are measured at 24 pixels tall or more. Lighthouse checks
+  the size and spacing of every other target that shows on both pages.
 - **Reflow.** The page on how it works does not scroll sideways at a desktop size or a phone size.
   At 320 and 390 pixels wide, at one and two times the text size, nothing on either page reaches
-  past the screen, on the demo page before and after it has been used. A wide table or block of code
-  scrolls sideways in a box of its own. A chart's words there are at least 10 pixels tall, and at
-  least 14 at twice the text size.
+  past the screen, on the demo page before and after it has been used, a query of the visitor's own
+  included. A wide table or block of code scrolls sideways in a box of its own. A chart's words
+  there are at least 10 pixels tall, and at least 14 at twice the text size.
 - **A point's numbers.** Pointing at or tapping a chart shows that point's numbers on a line between
   the legend and the plot. At 320, 390 and 1280 pixels wide, at one and two times the text size,
   they cover no part of the chart and move nothing on the page. The tests point, and never tap.

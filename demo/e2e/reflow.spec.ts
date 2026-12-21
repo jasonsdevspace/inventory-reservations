@@ -1,5 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 
+import { openWithRows, runEndless } from './query-panel.js';
+
 /*
  * The pages on a narrow screen and at twice the text size. Nothing reaches past the screen's edge,
  * at rest, once the demo has been used or as a chart shows a point's numbers, and a chart that has
@@ -119,6 +121,10 @@ for (const { width, scale } of SCREENS) {
         await expect(records).toHaveCount(5);
         for (const record of await records.all()) await record.click();
         await expect(rules.getByRole('region', { name: 'SQL sent' })).toHaveCount(5);
+        await openWithRows(page);
+        expect(await page.evaluate(PAST_THE_EDGE)).toEqual([]);
+
+        await runEndless(page);
         expect(await page.evaluate(PAST_THE_EDGE)).toEqual([]);
 
         const chart = page.locator('.chart').first();
