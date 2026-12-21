@@ -30,7 +30,7 @@ const openAt = async (page: Page, path: string, width: number, scale: number) =>
 
 /** The demo once Postgres has started in it, so every part is on the page. */
 const started = (page: Page) =>
-    expect(page.getByRole('region', { name: 'Working with DEMO-1' })).toBeVisible({
+    expect(page.getByRole('region', { name: 'The last item' })).toBeVisible({
         timeout: 60_000,
     });
 
@@ -93,11 +93,15 @@ for (const { width, scale } of SCREENS) {
         const next = page.getByRole('button', { name: 'Next step' });
         for (let step = 0; step < 8 && (await next.isEnabled()); step += 1) await next.click();
         await expect(next).toBeDisabled();
+        // An item with more than one left, so an order and a cart both take one.
+        await page.getByRole('radio', { name: /^An item in stock/ }).check();
         await page.getByRole('button', { name: 'Place an order' }).click();
-        await expect(page.getByText('order-1 has 1 reserved')).toBeVisible();
-        await page.getByRole('button', { name: 'Hold for checkout' }).click();
-        await expect(page.getByText('cart-1 holds 1')).toBeVisible();
-        await page.getByText('What the store returned').first().click();
+        await expect(page.getByText('Order 1 has 1 set aside')).toBeVisible();
+        await page.getByText('More to try', { exact: true }).click();
+        await page.getByRole('button', { name: 'Hold it in a cart' }).click();
+        await expect(page.getByText('Cart 1 holds 1', { exact: true })).toBeVisible();
+        await page.getByText('Show the technical details').first().click();
+        await page.getByText("The store's history for this item").click();
         await page.getByText('Show the numbers', { exact: true }).click();
         await page.getByRole('button', { name: /^Try it: Edit it as/ }).click();
         await expect(page.getByText(/Postgres refused it/)).toBeVisible();
@@ -408,3 +412,29 @@ for (const width of [390, 1280]) {
         for (const { label, gap } of figures) expect(gap, label).toBeGreaterThanOrEqual(0);
     });
 }
+
+/*
+ * A link to the live store lands on it, and the first step reads "Press 'Place an order' twice".
+ * On a phone the button and the answer to the second press are on that first screen, so the step
+ * is done without scrolling to find either.
+ */
+test('keeps the first step and its refusal on the first screen of a phone, at 390 by 844', async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('./#live');
+    await started(page);
+    await page.evaluate("document.getElementById('live').scrollIntoView()");
+    const place = page.getByRole('button', { name: 'Place an order' });
+    await expect(place).toBeInViewport({ ratio: 1 });
+    await place.click();
+    // The button is busy until the store has answered and the counts are read again.
+    await expect(page.getByRole('list', { name: 'Answers' }).getByRole('listitem')).toHaveCount(1);
+    await expect(place).not.toHaveAttribute('aria-disabled', 'true');
+    await place.click();
+    const refusal = page
+        .getByRole('list', { name: 'Answers' })
+        .getByText('Order 2 was refused. None are left to sell.');
+    await expect(refusal).toBeInViewport({ ratio: 1 });
+    await expect(place).toBeInViewport({ ratio: 1 });
+});

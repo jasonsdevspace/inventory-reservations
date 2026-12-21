@@ -42,9 +42,10 @@ the right place.
 - **[Two shoppers, one item](https://jasonsdevspace.com/inventory-reservations/#race).** Press
   "Next step" to the end without protection, then choose "With protection" and do it again.
 - **[A second try with the same receipt](https://jasonsdevspace.com/inventory-reservations/#live).**
-  Place an order, then press "Retry the last order".
-- **[The cart that walked away](https://jasonsdevspace.com/inventory-reservations/#live).** Press
-  "Hold for checkout" and wait a minute.
+  Place an order, then open "More to try" and press "Retry the last order".
+- **[The cart that walked away](https://jasonsdevspace.com/inventory-reservations/#live).** Choose
+  an item that still has some left, then open "More to try", press "Hold it in a cart" and wait a
+  minute.
 - **[The number somebody edited](https://jasonsdevspace.com/inventory-reservations/#rules).** Under
   "Try to break it", press "Try it" on "Edit a ledger entry as the service", then on "Edit it as the
   database owner".

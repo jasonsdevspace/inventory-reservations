@@ -1,4 +1,4 @@
-import { Callout, SkipLink } from '@jasonsdevspace/design-kit/react';
+import { Callout, SkipLink, StatusProvider } from '@jasonsdevspace/design-kit/react';
 import { useEffect, useRef, useState } from 'react';
 
 import { bootDemoDatabase, type DemoDatabase } from '../db/boot.js';
@@ -119,10 +119,12 @@ export const App = () => {
                 <Race />
 
                 {boot.state === 'ready' ? (
-                    <Demo demo={boot.demo} />
+                    <StatusProvider>
+                        <Demo demo={boot.demo} />
+                    </StatusProvider>
                 ) : (
                     <section className="dk-panel" id="live" tabIndex={-1}>
-                        <h2 className="dk-panel-title">Run the service</h2>
+                        <h2 className="dk-panel-title">Try it yourself</h2>
                         {boot.state === 'starting' ? (
                             <p className="dk-note">
                                 Starting the demo's database in your browser. The first visit

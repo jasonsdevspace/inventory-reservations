@@ -4,8 +4,9 @@ import {
     type CalloutTone,
     ChoiceField,
     InputField,
+    useStatus,
 } from '@jasonsdevspace/design-kit/react';
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import {
     activelyHeld,
@@ -30,100 +31,221 @@ const strict: OversellPolicy = { kind: 'strict' };
  */
 const DEMO_HOLD_SECONDS = 60;
 
+/** The item the first step is about, chosen when the panel opens. */
+const FIRST_ITEM = 'DEMO-SCARCE';
+
+/** Each seeded product in a shopper's words. The code stays on its card, muted. */
+const ITEM_NAMES: Readonly<Record<string, string>> = {
+    'DEMO-SCARCE': 'The last item',
+    'DEMO-1': 'An item in stock',
+    'DEMO-PLENTIFUL': 'A well-stocked item',
+    'DEMO-COMMITTED': 'A partly ordered item',
+};
+
+const itemName = (sku: string) => ITEM_NAMES[sku] ?? sku;
+
+/** A store's items, with the first step's item first, which is the one a store opens on. */
+const itemsOf = (merchantId: string) =>
+    DEMO_STOCK.filter((row) => row.merchantId === merchantId)
+        .map((row) => row.sku)
+        .sort((a, b) => Number(b === FIRST_ITEM) - Number(a === FIRST_ITEM));
+
+const openingItem = (merchantId: string) => itemsOf(merchantId)[0] ?? FIRST_ITEM;
+
+/** Orders made before the visitor arrived, or written by hand under "Try to break it". */
+const OTHER_NAMES: Readonly<Record<string, string>> = {
+    'seed-order-1': 'An earlier order',
+    'by-hand': 'An entry written by hand',
+};
+
+/** An order or a cart as a visitor reads it, so "order-1" is Order 1 and "cart-1" is Cart 1. */
+export const named = (id: string) => {
+    const counted = /^(order|cart)-(\d+)$/.exec(id);
+    if (counted) return `${counted[1] === 'order' ? 'Order' : 'Cart'} ${counted[2] ?? ''}`;
+    return OTHER_NAMES[id] ?? id;
+};
+
+/** "1 is" or "3 are", for a count of the item. */
+const are = (count: number) => `${String(count)} ${count === 1 ? 'is' : 'are'}`;
+
+/** "Cart 1", "Cart 1 and Cart 2", or "Cart 1, Cart 2 and Cart 3". */
+const together = (names: readonly string[]) =>
+    names.length < 2
+        ? (names[0] ?? '')
+        : `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`;
+
 interface Inventory {
     readonly stock: Stock;
     readonly entries: readonly LedgerEntry[];
     readonly now: Date;
 }
 
+/**
+ * An answer as the page shows it. A refusal is the store's rules holding and a failure is the
+ * store unable to answer, so each has its own word before the message for a screen reader.
+ */
 export interface Report {
-    readonly tone: 'ok' | 'refused' | 'info';
+    readonly tone: 'ok' | 'refused' | 'failed' | 'info';
     readonly text: string;
     readonly detail?: unknown;
+    /** The word read before the message, where it is not the tone's own. */
+    readonly prefix?: string;
 }
 
-/** Why the domain refused, in a sentence. The raw rejection stays one click away. */
-const because = (rejection: Rejection): string => {
+/** What a press asks of the store, named as the visitor knows it. */
+interface Press {
+    /** The order or cart the press is about, as "Order 2" or "Cart 1". */
+    readonly subject: string;
+    /** What happened when the store did it, from the entries it wrote. */
+    readonly done: (entries: readonly LedgerEntry[]) => string;
+    /** What is said when the store could not answer at all. */
+    readonly failed: string;
+    /** What to do next when nothing is left to sell, where the visitor can do something. */
+    readonly whenNoneLeft?: string;
+}
+
+/**
+ * Why the store's rules refused, as a sentence. A sentence that already says the press was
+ * refused is marked, so the word is not read twice, and keeps its reason apart for a retry.
+ */
+const because = (
+    rejection: Rejection,
+    subject: string
+): { readonly text: string; readonly saysRefused?: true; readonly reason?: string } => {
     switch (rejection.kind) {
-        case 'insufficient_salable':
-            return `only ${rejection.available} available, ${rejection.requested} asked for`;
+        case 'insufficient_salable': {
+            const reason =
+                rejection.available <= 0
+                    ? 'None are left to sell.'
+                    : `Only ${are(rejection.available)} left, and it asked for ${String(rejection.requested)}.`;
+            return { text: `${subject} was refused. ${reason}`, saysRefused: true, reason };
+        }
         case 'exceeds_commitment':
-            return `the order has only ${rejection.outstanding} outstanding`;
+            return {
+                text:
+                    rejection.outstanding <= 0
+                        ? `${subject} has nothing left to ship or cancel.`
+                        : `${subject} has only ${String(rejection.outstanding)} left to ship or cancel.`,
+            };
         case 'invalid_quantity':
-            return 'quantities are whole units above zero';
+            return { text: 'Quantities are whole numbers above 0.' };
         case 'unknown_hold':
-            return 'no such hold';
+            return { text: 'That cart does not exist.' };
         case 'hold_exists':
-            return 'that hold id has been used before';
+            return { text: "That cart's name was used before." };
         case 'hold_ended':
-            return 'the hold already ended';
+            return { text: `${subject} is already closed.` };
         case 'hold_expired':
-            return `the hold expired, and ${rejection.available} can be ordered directly instead`;
+            return {
+                text:
+                    rejection.available > 0
+                        ? `${subject} ran out of time, but ${are(rejection.available)} still for sale. Place an order instead.`
+                        : `${subject} ran out of time, and none are left to sell.`,
+            };
         case 'hold_at_limit':
-            return 'the hold is already as long as a hold can last';
+            return { text: `${subject} already has as much time as a cart can have.` };
     }
 };
 
-/** Describes what the store answered, in the words a visitor would use. */
-const describe = (action: string, outcome: Outcome): Report => {
+/** Describes what the store answered, saying what happened to the shopper before why. */
+const describe = (press: Press, outcome: Outcome): Report => {
+    const { subject } = press;
     switch (outcome.kind) {
         case 'applied':
         case 'replayed': {
             const { result } = outcome;
             if (outcome.kind === 'replayed') {
+                const again = `${subject} was sent again with the same receipt. The store placed nothing new and gave the first answer back.`;
+                if (result.ok) return { tone: 'ok', text: again, detail: result };
+                const first = because(result.rejection, subject);
                 return {
-                    tone: 'ok',
-                    text: `${action}: the key was already used, so the store returned the first answer and placed nothing new.`,
+                    tone: 'refused',
+                    text: `${again} It was refused again. ${first.reason ?? first.text}`,
                     detail: result,
                 };
             }
             if (result.ok) {
-                return {
-                    tone: 'ok',
-                    text: `${action}: the store appended ${result.entries.length === 1 ? 'one entry' : `${result.entries.length} entries`}.`,
-                    detail: result.entries,
-                };
+                return { tone: 'ok', text: press.done(result.entries), detail: result.entries };
             }
+            const refusal = because(result.rejection, subject);
+            const next =
+                press.whenNoneLeft &&
+                result.rejection.kind === 'insufficient_salable' &&
+                result.rejection.available <= 0
+                    ? ` ${press.whenNoneLeft}`
+                    : '';
             return {
                 tone: 'refused',
-                text: `${action} was refused: ${because(result.rejection)}.`,
+                text: `${refusal.text}${next}`,
                 detail: result.rejection,
+                ...(refusal.saysRefused ? { prefix: '' } : {}),
             };
         }
         case 'contention':
             return {
-                tone: 'refused',
-                text: `${action} was refused: the store gave up after retrying. Try again.`,
+                tone: 'failed',
+                text: `The store was too busy to take ${subject}. Try again.`,
                 detail: outcome,
             };
         case 'in_flight':
             return {
-                tone: 'refused',
-                text: `${action} was refused: the same request is still being handled. Wait for it to finish.`,
+                tone: 'failed',
+                text: `${subject} is still being placed. Wait for it to finish.`,
                 detail: outcome,
             };
         case 'key_reused':
             return {
                 tone: 'refused',
-                text: `${action} was refused: that receipt was used for a different order. Place a new order instead.`,
+                text: 'That receipt belongs to a different order. Place a new order instead.',
                 detail: outcome,
             };
         case 'unknown_sku':
-            return {
-                tone: 'refused',
-                text: `${action} was refused: no such product for this merchant.`,
-                detail: outcome,
-            };
+            return { tone: 'failed', text: 'This store does not sell that item.', detail: outcome };
     }
 };
 
+/** A cart needs an item with some left, which the first step has used up on the last item. */
+const CHOOSE_FIRST = 'First, choose an item that still has some left.';
+const CHOOSE_ANOTHER = 'Choose an item that still has some left.';
+
+/** What is said when the visitor chooses a store, once its stock is shown. */
+const STORE_SHOWN = (store: string, item: string) =>
+    `${store}'s stock is shown. ${item} is chosen.`;
+
+/** What is said when a store's stock could not be read. */
+const STORE_FAILED = (store: string, shown: string) =>
+    `${store}'s stock could not be read. ${shown}'s is still shown. Choose ${store} again.`;
+
+/** The kit's tone for each kind of answer. */
+export const TONES = {
+    ok: 'success',
+    refused: 'danger',
+    failed: 'danger',
+    info: 'info',
+} as const satisfies Record<Report['tone'], CalloutTone>;
+
+/**
+ * The word a screen reader hears before each kind of answer. A refusal has its own, since the
+ * danger tone's "Error:" would call the store's rules holding a fault.
+ */
+const WORDS = {
+    ok: 'Success:',
+    refused: 'Refused:',
+    failed: 'Error:',
+    info: '',
+} as const satisfies Record<Report['tone'], string>;
+
+const wordOf = (report: Report) => report.prefix ?? WORDS[report.tone];
+
 export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
+    const say = useStatus();
+    const titleId = useId();
     const [merchantId, setMerchantId] = useState<string>(DEMO_MERCHANTS[0].id);
-    const skus = useMemo(
-        () => DEMO_STOCK.filter((row) => row.merchantId === merchantId).map((row) => row.sku),
-        [merchantId]
-    );
-    const [sku, setSku] = useState('DEMO-1');
+    // The store the visitor chose, shown on its radio at once, while the panel goes on showing the
+    // store it shows until the chosen one's stock has been read.
+    const [chosenStore, setChosenStore] = useState<string>(DEMO_MERCHANTS[0].id);
+    const skus = useMemo(() => itemsOf(merchantId), [merchantId]);
+    const [sku, setSku] = useState(() => openingItem(DEMO_MERCHANTS[0].id));
     const [inventories, setInventories] = useState<Record<string, Inventory>>({});
     // Each report keeps the id it was given, so a disclosure left open stays with its report as
     // newer ones arrive above it.
@@ -136,34 +258,41 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
         { sku: string; orderId: string; quantity: number; key: string } | undefined
     >(undefined);
 
+    const read = useCallback(
+        async (store: string, items: readonly string[]) => {
+            const next: Record<string, Inventory> = {};
+            for (const item of items) {
+                const inventory = await demo.store.readInventory(store, item);
+                if (inventory) next[item] = inventory;
+            }
+            return next;
+        },
+        [demo]
+    );
+
     const refresh = useCallback(async () => {
-        const next: Record<string, Inventory> = {};
-        for (const item of skus) {
-            const inventory = await demo.store.readInventory(merchantId, item);
-            if (inventory) next[item] = inventory;
-        }
-        setInventories(next);
-    }, [demo, merchantId, skus]);
+        setInventories(await read(merchantId, skus));
+    }, [read, merchantId, skus]);
 
     useEffect(() => {
         void refresh();
     }, [refresh]);
 
-    useEffect(() => {
-        if (!skus.includes(sku)) setSku(skus[0] ?? 'DEMO-1');
-    }, [skus, sku]);
-
+    // The list on the page is a history read at the visitor's own pace. Each answer is also said
+    // on the page's status line as a message of its own, so the same words said twice, as a second
+    // retry gives, are heard twice, and the technical details are never read with them.
     const report = (entry: Report) => {
         const id = ++reportId.current;
         setReports((current) => [{ ...entry, id }, ...current].slice(0, 6));
+        say([wordOf(entry), entry.text].filter(Boolean).join(' '));
     };
 
-    const act = async (action: string, work: () => Promise<Outcome>) => {
+    const act = async (press: Press, work: () => Promise<Outcome>) => {
         setBusy(true);
         try {
-            report(describe(action, await work()));
+            report(describe(press, await work()));
         } catch (error) {
-            report({ tone: 'refused', text: `${action} failed: ${String(error)}` });
+            report({ tone: 'failed', text: press.failed, detail: String(error) });
         } finally {
             await refresh();
             setBusy(false);
@@ -191,152 +320,268 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
 
     const nextId = (prefix: 'order' | 'cart') => {
         counter.current[prefix] += 1;
-        return `${prefix}-${counter.current[prefix]}`;
+        return `${prefix}-${String(counter.current[prefix])}`;
     };
 
     const placeOrder = () => {
         const orderId = nextId('order');
         const key = `key-${orderId}`;
-        lastPlacement.current = { sku, orderId, quantity, key };
-        return act(`Order ${orderId} for ${quantity}`, () =>
-            demo.store.placeOrder({ merchantId, sku, orderId, quantity }, strict, {
-                merchantId,
-                key,
-                endpoint: 'place',
-                requestHash: `${sku}:${orderId}:${quantity}`,
-            })
+        const subject = named(orderId);
+        const asked = quantity;
+        lastPlacement.current = { sku, orderId, quantity: asked, key };
+        return act(
+            {
+                subject,
+                done: () => `${subject} went through, with ${String(asked)} set aside for it.`,
+                failed: `${subject} could not be sent. Try again.`,
+            },
+            () =>
+                demo.store.placeOrder({ merchantId, sku, orderId, quantity: asked }, strict, {
+                    merchantId,
+                    key,
+                    endpoint: 'place',
+                    requestHash: `${sku}:${orderId}:${String(asked)}`,
+                })
         );
     };
 
     const retryLast = () => {
         const last = lastPlacement.current;
         if (!last) return;
-        return act(`Retry of ${last.orderId}`, () =>
-            demo.store.placeOrder(
-                { merchantId, sku: last.sku, orderId: last.orderId, quantity: last.quantity },
-                strict,
-                {
-                    merchantId,
-                    key: last.key,
-                    endpoint: 'place',
-                    requestHash: `${last.sku}:${last.orderId}:${last.quantity}`,
-                }
-            )
+        const subject = named(last.orderId);
+        return act(
+            {
+                subject,
+                done: () =>
+                    `${subject} went through, with ${String(last.quantity)} set aside for it.`,
+                failed: `${subject} could not be sent again. Try again.`,
+            },
+            () =>
+                demo.store.placeOrder(
+                    { merchantId, sku: last.sku, orderId: last.orderId, quantity: last.quantity },
+                    strict,
+                    {
+                        merchantId,
+                        key: last.key,
+                        endpoint: 'place',
+                        requestHash: `${last.sku}:${last.orderId}:${String(last.quantity)}`,
+                    }
+                )
+        );
+    };
+
+    const placeHold = () => {
+        const holdId = nextId('cart');
+        const subject = named(holdId);
+        const asked = quantity;
+        return act(
+            {
+                subject,
+                done: () =>
+                    `${subject} holds ${String(asked)} for a minute while the shopper pays.`,
+                failed: `${subject} could not be filled. Try again.`,
+                whenNoneLeft: CHOOSE_ANOTHER,
+            },
+            () =>
+                demo.store.placeHold(
+                    {
+                        merchantId,
+                        sku,
+                        holdId,
+                        quantity: asked,
+                        lifetimeSeconds: DEMO_HOLD_SECONDS,
+                    },
+                    strict
+                )
         );
     };
 
     const shipOrCancel = (verb: 'Ship' | 'Cancel', orderId: string) => {
         const line = { merchantId, sku, orderId, quantity: 1 };
-        void act(`${verb} 1 of ${orderId}`, () =>
-            verb === 'Ship' ? demo.store.shipOrder(line) : demo.store.cancelOrder(line)
+        const subject = named(orderId);
+        void act(
+            {
+                subject,
+                done: () =>
+                    verb === 'Ship'
+                        ? `Shipped 1 from ${subject}.`
+                        : `Canceled 1 from ${subject}, so it is back on sale.`,
+                failed: `${subject} could not be ${verb === 'Ship' ? 'shipped' : 'canceled'}. Try again.`,
+            },
+            () => (verb === 'Ship' ? demo.store.shipOrder(line) : demo.store.cancelOrder(line))
         );
     };
 
+    const payFor = (holdId: string) => {
+        const orderId = nextId('order');
+        const subject = named(holdId);
+        void act(
+            {
+                subject,
+                done: () => `${subject} was paid for and became ${named(orderId)}.`,
+                failed: `${subject} could not be paid for. Try again.`,
+            },
+            () => demo.store.convertHold({ merchantId, sku, holdId, orderId }, strict)
+        );
+    };
+
+    const empty = (holdId: string) => {
+        const subject = named(holdId);
+        void act(
+            {
+                subject,
+                done: (written) => {
+                    const back = written.reduce((sum, entry) => sum + entry.quantity, 0);
+                    return `${subject} was emptied, so ${are(back)} back on sale.`;
+                },
+                failed: `${subject} could not be emptied. Try again.`,
+            },
+            () => demo.store.releaseHold({ merchantId, sku, holdId }, strict)
+        );
+    };
+
+    const recordExpired = (holdId: string) =>
+        void act(
+            {
+                subject: named(holdId),
+                done: (written) => {
+                    const carts = written.flatMap((entry) =>
+                        'holdId' in entry ? [named(entry.holdId)] : []
+                    );
+                    return carts.length === 0
+                        ? 'No cart had run out of time, so nothing was recorded.'
+                        : `Recorded that ${together(carts)} ran out of time.`;
+                },
+                failed: 'The carts that ran out could not be recorded. Try again.',
+            },
+            () => demo.store.expireHolds({ merchantId, sku })
+        );
+
+    // The new store's stock is read before it is shown, so the panel never leaves the page while
+    // it loads, which would close "More to try" under the store choice just pressed.
+    const chooseStore = async (id: string) => {
+        const store = DEMO_MERCHANTS.find((merchant) => merchant.id === id)?.name ?? id;
+        setChosenStore(id);
+        try {
+            const next = await read(id, itemsOf(id));
+            const item = openingItem(id);
+            setMerchantId(id);
+            setSku(item);
+            setInventories(next);
+            say(STORE_SHOWN(store, itemName(item)));
+        } catch (error) {
+            const shown =
+                DEMO_MERCHANTS.find((merchant) => merchant.id === merchantId)?.name ?? merchantId;
+            setChosenStore(merchantId);
+            report({ tone: 'failed', text: STORE_FAILED(store, shown), detail: String(error) });
+        }
+    };
+
     return (
-        <section id="live" tabIndex={-1} aria-label="Run the service">
+        <section id="live" tabIndex={-1} aria-labelledby="live-title">
             <div className="dk-stack dk-stack-heading">
-                <h2>Run the service</h2>
+                <h2 id="live-title">Try it yourself</h2>
                 <p className="dk-note">
-                    This is the service's own store code, running against Postgres{' '}
-                    {demo.postgresVersion} in this page, with the same schema, roles and row level
-                    security as a deployment. Everything you do here is a real transaction.
+                    A real store and its database run in this page, so every order you place here is
+                    real.
                 </p>
             </div>
-
-            <ChoiceField
-                label="Merchant"
-                name="merchant"
-                hint="Each merchant sees only its own stock."
-                cards
-                choices={DEMO_MERCHANTS.map((merchant) => ({
-                    value: merchant.id,
-                    label: merchant.name,
-                    checked: merchant.id === merchantId,
-                    onChange: () => setMerchantId(merchant.id),
-                }))}
-            />
-
-            <ChoiceField
-                label="Product"
-                name="product"
-                cards
-                choices={skus.flatMap((item) => {
-                    const inventory = inventories[item];
-                    if (!inventory) return [];
-                    const salable = salableQuantity(
-                        inventory.stock,
-                        inventory.entries,
-                        strict,
-                        inventory.now
-                    );
-                    return [
-                        {
-                            value: item,
-                            label: item,
-                            figure: salable,
-                            hint: `available of ${inventory.stock.physical}`,
-                            checked: item === sku,
-                            onChange: () => setSku(item),
-                        },
-                    ];
-                })}
-            />
+            {sku === FIRST_ITEM && (
+                <p className="dk-lead">
+                    <strong>Start here.</strong> Press "Place an order" twice, once for each
+                    shopper. The first gets the last item, and the second is told none are left.
+                </p>
+            )}
 
             {current && (
-                <section className="dk-panel" aria-label={`Working with ${sku}`}>
+                <section className="dk-panel" aria-labelledby={titleId}>
+                    <h3 className="dk-panel-title" id={titleId}>
+                        {itemName(sku)}
+                    </h3>
                     <Breakdown inventory={current} />
 
-                    <InputField
-                        label="Quantity"
-                        type="number"
-                        min={1}
-                        max={50}
-                        measure="short"
-                        value={quantity}
-                        onChange={(event) =>
-                            setQuantity(Math.max(1, Number(event.target.value) || 1))
-                        }
-                    />
-                    <div className="dk-actions">
-                        <Button off={busy} onClick={() => void placeOrder()}>
-                            Place an order
-                        </Button>
-                        <Button
-                            off={busy || !lastPlacement.current}
-                            onClick={() => void retryLast()}
-                        >
-                            Retry the last order
-                        </Button>
-                        <Button
-                            off={busy}
-                            onClick={() => {
-                                const holdId = nextId('cart');
-                                void act(`Hold ${holdId} for ${quantity}`, () =>
-                                    demo.store.placeHold(
-                                        {
-                                            merchantId,
-                                            sku,
-                                            holdId,
-                                            quantity,
-                                            lifetimeSeconds: DEMO_HOLD_SECONDS,
-                                        },
-                                        strict
-                                    )
-                                );
-                            }}
-                        >
-                            Hold for checkout
-                        </Button>
-                    </div>
+                    {/* A form, as design-kit's reference writes a field with an action, so Enter in
+                        the quantity places the order as the button does. */}
+                    <form
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            void placeOrder();
+                        }}
+                    >
+                        <InputField
+                            label="Quantity"
+                            type="number"
+                            min={1}
+                            max={50}
+                            measure="short"
+                            value={quantity}
+                            onChange={(event) =>
+                                setQuantity(Math.max(1, Number(event.target.value) || 1))
+                            }
+                            action={
+                                <Button type="submit" accent busy={busy}>
+                                    Place an order
+                                </Button>
+                            }
+                        />
+                    </form>
+
+                    <details>
+                        <summary>
+                            <h3>More to try</h3>
+                        </summary>
+                        <div className="dk-stack">
+                            <Try
+                                title="A second try with the same receipt"
+                                explains="When a connection drops, an app can send the same order twice. Each order carries a receipt, so the store places it once."
+                            >
+                                <div className="dk-actions">
+                                    <Button
+                                        off={busy || !lastPlacement.current}
+                                        onClick={() => void retryLast()}
+                                    >
+                                        Retry the last order
+                                    </Button>
+                                </div>
+                            </Try>
+                            <Try
+                                title="The cart that walked away"
+                                explains={`A cart holds the item for a minute while the shopper pays. If time runs out, it goes back on sale. ${CHOOSE_FIRST}`}
+                            >
+                                <div className="dk-actions">
+                                    <Button off={busy} onClick={() => void placeHold()}>
+                                        Hold it in a cart
+                                    </Button>
+                                </div>
+                            </Try>
+                            <Try
+                                title="One store seeing another's stock"
+                                explains="Acme and Globex share one database, and neither can see the other's stock."
+                            >
+                                <ChoiceField
+                                    label="Store"
+                                    name="store"
+                                    row
+                                    choices={DEMO_MERCHANTS.map((merchant) => ({
+                                        value: merchant.id,
+                                        label: merchant.name,
+                                        checked: merchant.id === chosenStore,
+                                        onChange: () => void chooseStore(merchant.id),
+                                    }))}
+                                />
+                            </Try>
+                        </div>
+                    </details>
 
                     {(orders.length > 0 || holds.length > 0) && (
-                        <ul className="dk-rows" role="list" aria-label="Open orders and holds">
+                        <ul className="dk-rows" role="list" aria-label="Open orders and carts">
                             {orders.map((order) => (
                                 <li key={order.orderId}>
                                     <div className="dk-row">
                                         <span className="dk-row-text">
                                             <span className="dk-row-title">
-                                                {order.orderId} has {order.outstanding} reserved
+                                                {named(order.orderId)} has {order.outstanding} set
+                                                aside
                                             </span>
                                         </span>
                                         <span className="dk-row-actions">
@@ -346,7 +591,7 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                                             >
                                                 Ship 1{' '}
                                                 <span className="dk-visually-hidden">
-                                                    of {order.orderId}
+                                                    from {named(order.orderId)}
                                                 </span>
                                             </Button>
                                             <Button
@@ -357,7 +602,7 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                                             >
                                                 Cancel 1{' '}
                                                 <span className="dk-visually-hidden">
-                                                    of {order.orderId}
+                                                    from {named(order.orderId)}
                                                 </span>
                                             </Button>
                                         </span>
@@ -372,81 +617,44 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                                         (state.expiresAt.getTime() - policyNow.getTime()) / 1000
                                     )
                                 );
+                                const cart = named(state.holdId);
                                 return (
                                     <li key={state.holdId}>
                                         <div className="dk-row">
                                             <span className="dk-row-text">
                                                 <span className="dk-row-title">
-                                                    {state.holdId} holds {state.held}
+                                                    {cart} holds {state.held}
                                                 </span>
                                                 <span className="dk-visually-hidden">,</span>{' '}
                                                 <span className="dk-row-detail">
                                                     {expired
-                                                        ? 'Expired and no longer counted'
-                                                        : `Expires in ${seconds}s`}
+                                                        ? 'Time ran out, so it is back on sale'
+                                                        : `${String(seconds)} ${seconds === 1 ? 'second' : 'seconds'} left to pay`}
                                                 </span>
                                             </span>
                                             <span className="dk-row-actions">
                                                 <Button
                                                     off={busy}
-                                                    onClick={() => {
-                                                        const orderId = nextId('order');
-                                                        void act(
-                                                            `Convert ${state.holdId} into ${orderId}`,
-                                                            () =>
-                                                                demo.store.convertHold(
-                                                                    {
-                                                                        merchantId,
-                                                                        sku,
-                                                                        holdId: state.holdId,
-                                                                        orderId,
-                                                                    },
-                                                                    strict
-                                                                )
-                                                        );
-                                                    }}
+                                                    onClick={() => payFor(state.holdId)}
                                                 >
-                                                    Pay and convert{' '}
-                                                    <span className="dk-visually-hidden">
-                                                        {state.holdId}
-                                                    </span>
+                                                    Pay for {cart}
                                                 </Button>
                                                 {expired ? (
                                                     <Button
                                                         off={busy}
-                                                        onClick={() =>
-                                                            void act('The cleanup job', async () =>
-                                                                demo.store.expireHolds({
-                                                                    merchantId,
-                                                                    sku,
-                                                                })
-                                                            )
-                                                        }
+                                                        onClick={() => recordExpired(state.holdId)}
                                                     >
-                                                        Run the cleanup job
+                                                        Record that it ran out
+                                                        <span className="dk-visually-hidden">
+                                                            , {cart}
+                                                        </span>
                                                     </Button>
                                                 ) : (
                                                     <Button
                                                         off={busy}
-                                                        onClick={() =>
-                                                            void act(
-                                                                `Release ${state.holdId}`,
-                                                                () =>
-                                                                    demo.store.releaseHold(
-                                                                        {
-                                                                            merchantId,
-                                                                            sku,
-                                                                            holdId: state.holdId,
-                                                                        },
-                                                                        strict
-                                                                    )
-                                                            )
-                                                        }
+                                                        onClick={() => empty(state.holdId)}
                                                     >
-                                                        Release{' '}
-                                                        <span className="dk-visually-hidden">
-                                                            {state.holdId}
-                                                        </span>
+                                                        Empty {cart}
                                                     </Button>
                                                 )}
                                             </span>
@@ -457,38 +665,89 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                         </ul>
                     )}
 
-                    <ol className="dk-stack dk-stack-pair" role="list" aria-live="polite">
-                        {reports.map((entry) => (
-                            <li key={entry.id}>
-                                <Callout tone={TONES[entry.tone]}>
-                                    {entry.text}
-                                    {entry.detail !== undefined && <Detail value={entry.detail} />}
-                                </Callout>
-                            </li>
-                        ))}
-                    </ol>
+                    {reports.length > 0 && (
+                        <ol className="dk-stack dk-stack-pair" role="list" aria-label="Answers">
+                            {reports.map((entry) => (
+                                <li key={entry.id}>
+                                    <Callout
+                                        tone={TONES[entry.tone]}
+                                        prefix={wordOf(entry)}
+                                        detail={
+                                            entry.detail !== undefined && (
+                                                <Detail value={entry.detail} />
+                                            )
+                                        }
+                                    >
+                                        {entry.text}
+                                    </Callout>
+                                </li>
+                            ))}
+                        </ol>
+                    )}
 
                     <Ledger entries={entries} now={policyNow} />
                 </section>
             )}
+
+            <ChoiceField
+                label="Choose an item"
+                name="item"
+                cards
+                choices={skus.flatMap((item) => {
+                    const inventory = inventories[item];
+                    if (!inventory) return [];
+                    const salable = salableQuantity(
+                        inventory.stock,
+                        inventory.entries,
+                        strict,
+                        inventory.now
+                    );
+                    return [
+                        {
+                            value: item,
+                            label: itemName(item),
+                            figure: salable,
+                            hint: (
+                                <>
+                                    available of {inventory.stock.physical}, code{' '}
+                                    <span translate="no">{item}</span>
+                                </>
+                            ),
+                            checked: item === sku,
+                            onChange: () => setSku(item),
+                        },
+                    ];
+                })}
+            />
 
             <RulesPanel demo={demo} merchantId={merchantId} onChange={refresh} />
         </section>
     );
 };
 
-/** The kit's tone for each kind of answer. */
-export const TONES = { ok: 'success', refused: 'danger', info: 'info' } as const satisfies Record<
-    Report['tone'],
-    CalloutTone
->;
+/** One more thing to try: what it shows, then the control that shows it. */
+const Try = ({
+    title,
+    explains,
+    children,
+}: {
+    readonly title: string;
+    readonly explains: string;
+    readonly children: ReactNode;
+}) => (
+    <section className="dk-stack dk-stack-pair">
+        <h4>{title}</h4>
+        <p>{explains}</p>
+        {children}
+    </section>
+);
 
 /** What the store returned, out of the way until someone wants it. */
 export const Detail = ({ value }: { readonly value: unknown }) => {
     const id = useId();
     return (
         <details>
-            <summary id={id}>What the store returned</summary>
+            <summary id={id}>Show the technical details</summary>
             <pre className="dk-code" role="region" aria-labelledby={id} tabIndex={0} translate="no">
                 <code>{JSON.stringify(value, null, 2)}</code>
             </pre>
@@ -496,7 +755,7 @@ export const Detail = ({ value }: { readonly value: unknown }) => {
     );
 };
 
-/** On hand, split into what is reserved, held in checkouts, and available. */
+/** On hand, split into what is set aside for orders, held in carts, and available. */
 const Breakdown = ({ inventory }: { readonly inventory: Inventory }) => {
     const { stock, entries, now } = inventory;
     const reserved = -reservedForOrders(entries);
@@ -518,11 +777,11 @@ const Breakdown = ({ inventory }: { readonly inventory: Inventory }) => {
                     <dd>{stock.physical}</dd>
                 </div>
                 <div className="reserved">
-                    <dt>Reserved for orders</dt>
+                    <dt>Set aside for orders</dt>
                     <dd>{reserved}</dd>
                 </div>
                 <div className="held">
-                    <dt>Held in checkouts</dt>
+                    <dt>Held in carts</dt>
                     <dd>{held}</dd>
                 </div>
                 <div className="free">

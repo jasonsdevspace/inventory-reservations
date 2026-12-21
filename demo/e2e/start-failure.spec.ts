@@ -91,7 +91,7 @@ test('starts once a slow file arrives, each file downloaded once', async ({ page
     await expect(page.getByText(/^Starting the demo's database/)).toBeVisible();
 
     release();
-    await expect(page.getByRole('region', { name: 'Working with DEMO-1' })).toBeVisible({
+    await expect(page.getByRole('region', { name: 'The last item' })).toBeVisible({
         timeout: 60_000,
     });
     expect(new Set(asked).size).toBe(FILES.length);
