@@ -25,12 +25,15 @@ const SETTLE_MS = 3000;
 /**
  * A link from the explainer names a section. The browser scrolls to it on
  * arrival when it is there, and does nothing when it only renders once
- * Postgres is up. The live store's loading card carries the store's id, so
- * the browser lands on the card, which counts as missing too. So a section
- * that was missing or still loading on arrival is scrolled to and focused
- * when it appears, and held there while the panels above it finish
- * arriving, unless the reader has scrolled, pressed or clicked since, in
- * which case the page is theirs and stays where they put it.
+ * Postgres is up. The live store's loading card carries the store's id and
+ * stands where the store is drawn, so a link to the store is scrolled to the
+ * card at once, without focus, and counts as missing until the store is
+ * there. So a section that was missing or still loading on arrival is
+ * scrolled to and focused when it appears, and held there while the panels
+ * above it finish arriving, unless the reader has turned the wheel, touched,
+ * pressed or clicked since, in which case the page is theirs and stays where
+ * they put it. A scroll alone is not counted, since the page's own scrolls
+ * and the browser's jump to the address fire it too.
  */
 const useLandOnSection = (ready: boolean) => {
     const pending = useRef(false);
@@ -38,12 +41,14 @@ const useLandOnSection = (ready: boolean) => {
     useEffect(() => {
         const id = window.location.hash.slice(1);
         if (!id) return undefined;
+        const present = document.getElementById(id);
         const drawn = ':not([data-loading], [data-loading] *)';
-        pending.current = !document.getElementById(id)?.matches(drawn);
+        pending.current = !present?.matches(drawn);
+        if (present && pending.current) present.scrollIntoView();
         const takeOver = () => {
             taken.current = true;
         };
-        const signals = ['scroll', 'wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+        const signals = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
         for (const signal of signals) {
             window.addEventListener(signal, takeOver, { passive: true, once: true });
         }

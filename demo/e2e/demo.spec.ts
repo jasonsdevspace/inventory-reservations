@@ -339,7 +339,7 @@ test('reads each answer once as its own message, a repeated one again, and no de
     await expect(answers).toHaveCount(4);
 
     const again =
-        'Refused: Order 2 was sent again with the same receipt. The store placed nothing new and gave the first answer back. It was refused again. None are left to sell.';
+        'Refused: Acme Supply Co got Order 2 again with the same receipt. It placed nothing new and refused it again. None are left to sell.';
     await expect
         .poll(() => messages(page))
         .toEqual([
@@ -485,8 +485,8 @@ test('the explainer reads without the database, audits clean, and lands a reader
 /*
  * A row's last action takes the row away with focus on it. Focus goes on to the row now in its
  * place, so the next Tab carries on in the list, and to the item's heading once no row is left,
- * rather than dropping to the page's body. Paying for a cart turns it into an order, which takes
- * its place at the head of the list.
+ * rather than dropping to the page's body. Paying for a cart turns it into an order, and focus
+ * goes to that order's row.
  */
 for (const { action, make, left } of [
     { action: 'Ship 1 from', make: 'order', left: 'Order 2 has 1 set aside' },
@@ -520,7 +520,6 @@ for (const { action, make, left } of [
         await live.getByRole('button', { name: `${action} ${first}` }).focus();
         await page.keyboard.press('Enter');
         const row = rows.filter({ hasText: left });
-        await expect(rows.first()).toContainText(left);
         await expect(row.getByRole('button').first()).toBeFocused();
 
         // The last row's last action leaves no row, so focus goes to the item's own heading. A
@@ -562,11 +561,37 @@ test('sends a retry to the store that took the order, not the one chosen since',
     await live.getByRole('button', { name: 'Retry the last order' }).click();
     await expect(answers).toHaveCount(2);
     await expect(answers.first()).toContainText(
-        'Order 1 was sent again with the same receipt. The store placed nothing new and gave the first answer back.'
+        'Acme Supply Co got Order 1 again with the same receipt. It placed nothing new and gave the first answer back.'
     );
     await expect(item(/^An item in stock\s*,\s*11 available of 11/)).toBeChecked();
 
     await store('Acme Supply Co').check();
     await item(/^An item in stock/).check();
     await expect(item(/^An item in stock\s*,\s*4 available of 5/)).toBeChecked();
+});
+
+// Paying for a cart turns it into an order, so focus goes to that order's row, wherever the list
+// puts it, rather than to whichever row now stands where the cart was.
+test('keeps focus on the order a cart became when "Pay for" takes the cart away', async ({
+    page,
+}) => {
+    await visit(page);
+    const live = await ready(page);
+    await live
+        .getByRole('radiogroup', { name: 'Choose an item' })
+        .getByRole('radio', { name: /^An item in stock/ })
+        .check();
+    await live.getByText('More to try', { exact: true }).click();
+    const hold = live.getByRole('button', { name: 'Hold it in a cart' });
+    const rows = live.getByRole('list', { name: 'Open orders and carts' }).getByRole('listitem');
+    for (const count of [1, 2, 3]) {
+        await hold.click();
+        await expect(rows).toHaveCount(count);
+        await expect(hold).not.toHaveAttribute('aria-disabled', 'true');
+    }
+    await live.getByRole('button', { name: 'Pay for Cart 3' }).focus();
+    await page.keyboard.press('Enter');
+    const order = rows.filter({ hasText: 'Order 1 has 1 set aside' });
+    await expect(order).toHaveCount(1);
+    await expect(order.getByRole('button').first()).toBeFocused();
 });
