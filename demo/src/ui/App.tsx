@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { bootDemoDatabase, type DemoDatabase } from '../db/boot.js';
 import { downloadDatabaseFiles } from '../db/files.js';
+import { createQueryLog } from '../db/query-log.js';
 import { Benchmark } from './Benchmark.js';
 import { Demo } from './Demo.js';
 import { ABOUT_URL, BENCHMARK_URL, DECISIONS_URL, Footer, Strip } from './Portfolio.js';
@@ -18,6 +19,9 @@ type Boot =
  * double render does not boot a second database.
  */
 let booting: Promise<DemoDatabase> | undefined;
+
+/** What the page sends its database, kept apart from it so the log outlives any one database. */
+const queryLog = createQueryLog();
 
 /** How long a landed section is held in view while panels above it settle. */
 const SETTLE_MS = 3000;
@@ -90,7 +94,7 @@ export const App = () => {
     const loadingCard = useKeptFocus<HTMLElement>('live', { preventScroll: true });
 
     useEffect(() => {
-        booting ??= downloadDatabaseFiles().then(bootDemoDatabase);
+        booting ??= downloadDatabaseFiles().then((files) => bootDemoDatabase(files, queryLog));
         booting.then(
             (demo) => setBoot({ state: 'ready', demo }),
             (error: unknown) =>
@@ -119,8 +123,8 @@ export const App = () => {
                     When two shoppers buy the last item at the same moment, a store can sell it
                     twice. The demo starts without protection, so you can watch that happen. Choose
                     "With protection", and exactly one shopper gets the item while the other is told
-                    it is gone. Try it, then try to break it. A real database runs in this page, and
-                    there is nothing to install.
+                    it is gone. Try it, then place orders of your own and try to break the rules,
+                    with a real database that runs in this page. There is nothing to install.
                 </p>
                 <p>
                     <a className="dk-button" href={ABOUT_URL}>

@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import { withTenant } from '../../../src/postgres/pool/connection.js';
 import { bootDemoDatabase, type DemoDatabase } from '../db/boot.js';
+import { OWNER_ROLE } from '../db/pglite-pool.js';
 import {
     ATTEMPTS,
     fixBadEntry,
@@ -16,7 +17,6 @@ import {
     judgeCheck,
     judgeRefusal,
     judgeUnnamedRead,
-    OWNER_ROLE,
     postgresSaid,
     replyOf,
     rolesOf,
@@ -108,7 +108,7 @@ describe('the other answers', () => {
 
 describe('the record of a try', () => {
     it("records each statement a try's pools send, the change of role first, and the reply's code", async () => {
-        const pools = watchedPools(demo.db);
+        const pools = watchedPools(demo);
         await thrown(pools.owner.query('update reservations set quantity = -99'));
         expect(pools.statements.map((statement) => statement.text)).toEqual([
             'reset role',
@@ -127,7 +127,7 @@ describe('the record of a try', () => {
     });
 
     it('records the whole transaction of a write for another store, with its parameters', async () => {
-        const pools = watchedPools(demo.db);
+        const pools = watchedPools(demo);
         await thrown(
             withTenant(pools.app, 'acme', (client) =>
                 client.query(
@@ -159,7 +159,7 @@ describe('the record of a try', () => {
     });
 
     it('records nothing the live store or another pool sent', async () => {
-        const pools = watchedPools(demo.db);
+        const pools = watchedPools(demo);
         await demo.store.readInventory('acme', 'DEMO-1');
         await demo.owner.query('select 1');
         expect(pools.statements).toEqual([]);
@@ -172,7 +172,7 @@ describe('the record of a try', () => {
             sqlSent(statements) + postgresSaid(statements, findings);
 
         // A record that read a placeholder would show it, so the check below can fail.
-        const reading = watchedPools(demo.db);
+        const reading = watchedPools(demo);
         await reading.owner.query('select api_key_hash from merchants');
         expect(shown(reading)).toContain(PLACEHOLDER);
 
@@ -192,7 +192,7 @@ describe('the record of a try', () => {
             ['fix', (pools) => fixBadEntry(pools, entry)]
         );
         for (const [name, run] of tries) {
-            const pools = watchedPools(demo.db);
+            const pools = watchedPools(demo);
             const { findings } = await run(pools);
             expect(pools.statements.length, name).toBeGreaterThan(0);
             expect(shown({ statements: pools.statements, findings }), name).not.toContain(
@@ -202,7 +202,7 @@ describe('the record of a try', () => {
     });
 
     it('runs as the owner the record names once the role is reset', async () => {
-        const pools = watchedPools(demo.db);
+        const pools = watchedPools(demo);
         const { rows } = await pools.owner.query<{ user: string }>('select current_user as user');
         expect(rows[0]?.user).toBe(OWNER_ROLE);
     });

@@ -1,8 +1,5 @@
-import type { PGlite } from '@electric-sql/pglite';
-
-import type { ConnectionPool } from '../../../src/postgres/pool/connection.js';
-import { APP_ROLE } from '../db/boot.js';
-import { createPglitePool, type Sent } from '../db/pglite-pool.js';
+import { APP_ROLE, type DemoDatabase } from '../db/boot.js';
+import { OWNER_ROLE, type Sent, type Watch } from '../db/pglite-pool.js';
 
 /*
  * What "Try to break it" says about a try, and the record of what the database did for it.
@@ -21,12 +18,7 @@ export interface Reply {
 }
 
 /** A statement as the record shows it. */
-export interface Statement {
-    readonly text: string;
-    readonly values?: readonly unknown[] | undefined;
-    readonly ms: number;
-    readonly rows?: readonly unknown[];
-    readonly affected?: number | undefined;
+export interface Statement extends Omit<Sent, 'error'> {
     readonly reply?: Reply;
 }
 
@@ -51,6 +43,9 @@ export const PREFIXES = {
 /** What a screen reader hears for an answer: the word, the title and the message, in order. */
 export const spoken = (answer: Answer) =>
     [PREFIXES[answer.verdict], answer.title, answer.text].filter(Boolean).join(' ');
+
+/** An answer as it is seen: its title and its message. */
+export const shown = ({ title, text }: Answer) => [title, text].filter(Boolean).join(' ');
 
 const field = (error: object, name: string) => {
     const value: unknown = (error as Record<string, unknown>)[name];
@@ -77,14 +72,19 @@ export const replyOf = (error: unknown): Reply | undefined => {
 /** Postgres's message as a sentence, since its messages end without a stop. */
 const sentence = (message: string) => (/[.!?]$/.test(message) ? message : `${message}.`);
 
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+/** What an error that did not come from Postgres says. */
+export const messageOf = (error: unknown) =>
+    error instanceof Error ? error.message : String(error);
+
+/** The title of a try that proved nothing. */
+export const COULD_NOT_RUN = 'This try could not run.';
 
 /** A try that threw before it could show anything, which proves nothing either way. */
 export const couldNotRun = (error: unknown): Answer => {
     const reply = replyOf(error);
     return {
         verdict: 'problem',
-        title: 'This try could not run.',
+        title: COULD_NOT_RUN,
         text: reply
             ? `It proves nothing either way. Postgres said: ${reply.message}`
             : `It proves nothing either way. The page said: ${messageOf(error)}`,
@@ -150,45 +150,44 @@ export const judgeCheck = (problems: number, afterFix: boolean): Answer => {
         : { verdict: 'held', title: 'The check found nothing wrong.' };
 };
 
-/** The pools one try runs through, and every statement they send, in order. */
-export const watchedPools = (db: PGlite) => {
+/**
+ * The pools one try runs through, and every statement they send, in order. The query log's watcher,
+ * where one is given, is told of each too.
+ */
+export const watchedPools = (demo: Pick<DemoDatabase, 'watched'>, log?: Watch) => {
     const statements: Statement[] = [];
-    const watch = (sent: Sent) => {
+    const { app, owner } = demo.watched((sent) => {
         const { error, ...rest } = sent;
         const reply = error === undefined ? undefined : replyOf(error);
         statements.push(reply ? { ...rest, reply } : rest);
-    };
-    const app: ConnectionPool = createPglitePool(db, APP_ROLE, watch);
-    const owner: ConnectionPool = createPglitePool(db, undefined, watch);
+        log?.(sent);
+    });
     return { app, owner, statements };
 };
-
-/** The owner's role, which `reset role` goes back to: the user the database was started as. */
-export const OWNER_ROLE = 'postgres';
 
 const ROLE_NAMES: Readonly<Record<string, string>> = {
     [APP_ROLE]: "the store's login",
     [OWNER_ROLE]: "the database's owner",
 };
 
-/** Each role the statements ran as, in the order they switched to it, read from the switches. */
-export const rolesOf = (statements: readonly Statement[]) => {
-    const roles: string[] = [];
-    for (const { text } of statements) {
-        const role =
-            /^set role (\w+)$/.exec(text)?.[1] ?? (text === 'reset role' ? OWNER_ROLE : undefined);
-        if (role !== undefined && roles.at(-1) !== role) roles.push(role);
-    }
-    return [...new Set(roles)].map((role) => ({ role, name: ROLE_NAMES[role] }));
-};
+/** A role in a visitor's words, or its own name where the page has none for it. */
+export const roleName = (role: string) => ROLE_NAMES[role] ?? role;
+
+/** Each role the statements ran as, in the order they first did. */
+export const rolesOf = (statements: readonly Pick<Sent, 'role'>[]) =>
+    [...new Set(statements.map(({ role }) => role))].map((role) => ({
+        role,
+        name: roleName(role),
+    }));
 
 /** The time a try took, the sum of its statements' own times. */
-export const totalMs = (statements: readonly Statement[]) =>
+export const totalMs = (statements: readonly Pick<Sent, 'ms'>[]) =>
     statements.reduce((sum, statement) => sum + statement.ms, 0);
 
 /**
  * A time as the page shows it. Browsers coarsen their clock, so a reading of zero says so rather
- * than claiming no time passed.
+ * than claiming no time passed. The query log asks for no words for one statement's zero, and leaves
+ * its time out.
  */
 export const timeIn = (ms: number) => {
     if (ms <= 0) return "faster than this browser's clock can measure";
@@ -212,29 +211,28 @@ export const dedent = (text: string) => {
     );
 };
 
-const literal = (value: unknown) =>
+/** A value as SQL writes it. */
+export const literal = (value: unknown) =>
     typeof value === 'string'
         ? `'${value.replaceAll("'", "''")}'`
         : value === undefined
           ? 'null'
           : JSON.stringify(value);
 
+/** A statement as it was sent, with its parameters as comments under it. */
+export const written = ({ text, values }: Pick<Sent, 'text' | 'values'>) =>
+    [
+        dedent(text),
+        ...(values ?? []).map((value, index) => `-- $${String(index + 1)} = ${literal(value)}`),
+    ].join('\n');
+
 /** Every statement in the order it went, each with its parameters and its own time. */
 export const sqlSent = (statements: readonly Statement[]) =>
-    statements
-        .map(({ text, values, ms }) =>
-            [
-                dedent(text),
-                ...(values ?? []).map(
-                    (value, index) => `-- $${String(index + 1)} = ${literal(value)}`
-                ),
-                `-- ${timeIn(ms)}`,
-            ].join('\n')
-        )
-        .join('\n\n');
+    statements.map((statement) => `${written(statement)}\n-- ${timeIn(statement.ms)}`).join('\n\n');
 
-/** The codes these tries can meet, by the names Postgres's own documentation gives them. */
+/** The codes this page's presses can meet, by the names Postgres's own documentation gives them. */
 const CODE_NAMES: Readonly<Record<string, string>> = {
+    '23505': 'unique_violation',
     '42501': 'insufficient_privilege',
     P0001: 'raise_exception',
 };

@@ -296,7 +296,7 @@ test('keeps the database steps behind their disclosure, then follows the current
     await race.getByText('Show the database steps').click();
     await expect(sql).toBeVisible();
     await expect(sql).toContainText("select physical from stock where sku = 'LAST-ONE';");
-    // It stays open as the race steps on, with what each shopper's order sends in its turn.
+    // It stays open as the race steps on, with what a store would send for each shopper's order.
     const next = race.getByRole('button', { name: 'Next step' });
     await next.click();
     await expect(sql).toBeVisible();
@@ -355,8 +355,9 @@ test('places an order, switches to Globex, and still has no audit findings', asy
     await expect(history.getByRole('row')).toHaveCount(1);
 
     const place = live.getByRole('button', { name: 'Place an order' });
+    const answers = live.getByRole('list', { name: 'Answers' });
     await place.click();
-    await expect(live.getByText('Order 1 went through, with 1 set aside for it.')).toBeVisible();
+    await expect(answers.getByText('Order 1 went through, with 1 set aside for it.')).toBeVisible();
     await expect(history.getByRole('row')).toHaveCount(2);
     const entry = history.getByRole('row', { name: /Order 1/ });
     await expect(entry).toContainText('Ordered');
@@ -368,7 +369,7 @@ test('places an order, switches to Globex, and still has no audit findings', asy
     // The second order for the last item is refused, the first step's point.
     await expect(place).not.toHaveAttribute('aria-disabled', 'true');
     await place.click();
-    await expect(live.getByText('Order 2 was refused. None are left to sell.')).toBeVisible();
+    await expect(answers.getByText('Order 2 was refused. None are left to sell.')).toBeVisible();
 
     // The other store has its own stock and history, and opens on its own item.
     await panel.getByText('More to try', { exact: true }).click();

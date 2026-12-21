@@ -10,10 +10,18 @@ import {
 } from '../../../src/postgres/seed/demo-data.js';
 import { createStore, type Store } from '../../../src/postgres/store/store.js';
 import type { DatabaseFiles } from './files.js';
-import { createPglitePool } from './pglite-pool.js';
+import { createPglitePool, type Watch } from './pglite-pool.js';
+import { createQueryLog, type QueryLog } from './query-log.js';
 
 /** The role the service connects as, created by the project's own roles.sql. */
 export const APP_ROLE = 'reservations_app';
+
+/** Pools and a store that tell one watcher of every statement they send, and of no one else's. */
+export interface WatchedDatabase {
+    readonly app: ConnectionPool;
+    readonly owner: ConnectionPool;
+    readonly store: Store;
+}
 
 export interface DemoDatabase {
     readonly db: PGlite;
@@ -22,6 +30,10 @@ export interface DemoDatabase {
     /** The owner, for what an operator does by hand. Bound by neither. */
     readonly owner: ConnectionPool;
     readonly store: Store;
+    /** Pools and a store of their own for one press or one read, in front of its watcher. */
+    readonly watched: (watch: Watch) => WatchedDatabase;
+    /** What the page has sent, which outlives this database. */
+    readonly log: QueryLog;
     readonly postgresVersion: string;
 }
 
@@ -33,9 +45,13 @@ export interface DemoDatabase {
  * the service enforces. The demo data is the same as `docker compose up`
  * seeds. Only the API keys are left out, since nothing here authenticates.
  *
- * The page hands in the files it downloaded. Without them, as under Node, PGlite reads its own.
+ * The page hands in the files it downloaded. Without them, as under Node, PGlite reads its own. It
+ * hands in its query log too, which is never told of the statements sent here.
  */
-export const bootDemoDatabase = async (files?: DatabaseFiles): Promise<DemoDatabase> => {
+export const bootDemoDatabase = async (
+    files?: DatabaseFiles,
+    log: QueryLog = createQueryLog()
+): Promise<DemoDatabase> => {
     const db = await PGlite.create({ ...files });
 
     await db.exec(schemaSql);
@@ -78,6 +94,15 @@ export const bootDemoDatabase = async (files?: DatabaseFiles): Promise<DemoDatab
         app,
         owner,
         store: createStore(app, 'row_lock'),
+        watched: (watch) => {
+            const watchedApp = createPglitePool(db, APP_ROLE, watch);
+            return {
+                app: watchedApp,
+                owner: createPglitePool(db, undefined, watch),
+                store: createStore(watchedApp, 'row_lock'),
+            };
+        },
+        log,
         postgresVersion: rows[0]?.server_version ?? 'unknown',
     };
 };

@@ -22,10 +22,17 @@ import type {
 
 type Release = () => void;
 
+/** The user PGlite starts the database as, which `reset role` goes back to. */
+export const OWNER_ROLE = 'postgres';
+
 /** One statement as it went to Postgres, with its parameters, how long it took and its answer. */
 export interface Sent {
     readonly text: string;
     readonly values?: readonly unknown[] | undefined;
+    /** The role the statement's connection was given. */
+    readonly role: string;
+    /** Whether it is the first on its connection, the choice of role each connection starts with. */
+    readonly opens?: boolean;
     /** Milliseconds from sending the statement to its answer, measured once the session is free. */
     readonly ms: number;
     readonly rows?: readonly unknown[];
@@ -56,31 +63,30 @@ const acquire = async (db: PGlite): Promise<Release> => {
 /** Sends one statement, and tells the watcher what went and what came back, if there is one. */
 const sent = async <T>(
     watch: Watch | undefined,
-    { text, values }: Pick<Sent, 'text' | 'values'>,
+    statement: Pick<Sent, 'text' | 'values' | 'role' | 'opens'>,
     send: () => Promise<T>,
     answer: (result: T) => Pick<Sent, 'rows' | 'affected'>
 ): Promise<T> => {
     const started = performance.now();
     try {
         const result = await send();
-        watch?.({ text, values, ms: performance.now() - started, ...answer(result) });
+        watch?.({ ...statement, ms: performance.now() - started, ...answer(result) });
         return result;
     } catch (error) {
-        watch?.({ text, values, ms: performance.now() - started, error });
+        watch?.({ ...statement, ms: performance.now() - started, error });
         throw error;
     }
 };
 
 const run = async <R>(
     db: PGlite,
-    text: string,
-    values: unknown[] | undefined,
+    statement: Pick<Sent, 'text' | 'role'> & { readonly values?: unknown[] | undefined },
     watch: Watch | undefined
 ): Promise<QueryResult<R>> => {
     const result = await sent(
         watch,
-        { text, values },
-        () => db.query<R>(text, values),
+        statement,
+        () => db.query<R>(statement.text, statement.values),
         (answer) => ({ rows: answer.rows, affected: answer.affectedRows })
     );
     // PGlite reports affected rows for writes and rows for reads. The store
@@ -90,11 +96,15 @@ const run = async <R>(
 };
 
 /** Runs a statement with no parameters, such as a change of role, in front of the watcher. */
-const exec = (db: PGlite, text: string, watch: Watch | undefined) =>
+const exec = (
+    db: PGlite,
+    statement: Pick<Sent, 'text' | 'role' | 'opens'>,
+    watch: Watch | undefined
+) =>
     sent(
         watch,
-        { text },
-        () => db.exec(text),
+        statement,
+        () => db.exec(statement.text),
         () => ({})
     );
 
@@ -103,10 +113,15 @@ const exec = (db: PGlite, text: string, watch: Watch | undefined) =>
  * is told of every statement this pool sends, and of no other pool's.
  */
 export const createPglitePool = (db: PGlite, role?: string, watch?: Watch): ConnectionPool => {
+    const runsAs = role ?? OWNER_ROLE;
     const connect = async (): Promise<Connection> => {
         const release = await acquire(db);
         try {
-            await exec(db, role ? `set role ${role}` : 'reset role', watch);
+            await exec(
+                db,
+                { text: role ? `set role ${role}` : 'reset role', role: runsAs, opens: true },
+                watch
+            );
         } catch (error) {
             release();
             throw error;
@@ -114,7 +129,8 @@ export const createPglitePool = (db: PGlite, role?: string, watch?: Watch): Conn
 
         let released = false;
         return {
-            query: <R>(text: string, values?: unknown[]) => run<R>(db, text, values, watch),
+            query: <R>(text: string, values?: unknown[]) =>
+                run<R>(db, { text, values, role: runsAs }, watch),
             release: (destroy) => {
                 if (released) return;
                 released = true;
@@ -123,7 +139,7 @@ export const createPglitePool = (db: PGlite, role?: string, watch?: Watch): Conn
                 // this one is put back in a known state before anyone else
                 // gets it.
                 const reset = destroy
-                    ? exec(db, 'rollback', watch).catch(() => undefined)
+                    ? exec(db, { text: 'rollback', role: runsAs }, watch).catch(() => undefined)
                     : undefined;
                 void Promise.resolve(reset).then(release);
             },
