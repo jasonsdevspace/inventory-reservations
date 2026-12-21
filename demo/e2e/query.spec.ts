@@ -207,6 +207,8 @@ test('stops a query at a press, and moves focus from "Stop" to "Run it"', async 
     await expect(button(page, 'Run it')).toBeFocused();
     // The shortcut does nothing while a query runs.
     await field(page).press('Control+Enter');
+    // A press sooner than this drops the running message, since it is out of date by then.
+    await expect.poll(() => messages(page)).toEqual([RUNNING]);
     await button(page, 'Stop').focus();
     await page.keyboard.press('Enter');
     await expect(panel(page).getByText('You stopped your query.')).toBeVisible();
