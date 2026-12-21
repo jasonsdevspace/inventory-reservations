@@ -2,7 +2,7 @@ import { placeOrder, salableQuantity } from '../../../src/domain/index.js';
 import type { LedgerEntry, OversellPolicy, Rejection, Stock } from '../../../src/domain/types.js';
 
 /**
- * Two buyers racing for the last unit, one step at a time.
+ * Two shoppers racing for the last item, one step at a time.
  *
  * Postgres in the page has a single connection, so it cannot run two
  * transactions at once, and a real race is over in milliseconds anyway. This
@@ -82,23 +82,19 @@ const run = (strategy: Strategy): Race => {
     if (strategy === 'none') {
         const aSaw = ledger;
         buyers.A = { kind: 'reading', sees: available(aSaw) };
-        record(
-            'A',
-            `begin;\n${READ}`,
-            'Buyer A reads the stock and the ledger. One unit is available.'
-        );
+        record('A', `begin;\n${READ}`, 'Shopper A checks the stock. One item is left.');
         const bSaw = ledger;
         buyers.B = { kind: 'reading', sees: available(bSaw) };
         record(
             'B',
             `begin;\n${READ}`,
-            'Buyer B reads at the same moment, before A has written anything, and also sees one unit.'
+            'Shopper B checks at the same moment, before A has ordered, and also sees one left.'
         );
-        decide('A', aSaw, 'A decides from what it read, appends its order and commits.');
+        decide('A', aSaw, 'Shopper A orders it, and the store adds the order to the ledger.');
         decide(
             'B',
             bSaw,
-            'B decides from what it read too. It still believes one unit is free, so it appends a second order for the same unit.'
+            'Shopper B orders too. The store still thinks one is left, so it takes a second order for the same item.'
         );
     }
 
@@ -108,27 +104,27 @@ const run = (strategy: Strategy): Race => {
         record(
             'A',
             `begin;\n${LOCKED_READ}`,
-            'Buyer A locks the stock row, then reads. One unit is available.'
+            'Shopper A gets in line for the item first, then checks the stock. One item is left.'
         );
         buyers.B = { kind: 'waiting' };
         record(
             'B',
             `begin;\n${LOCKED_READ}`,
-            'Buyer B asks for the same lock and waits in line. It has read nothing yet.'
+            'Shopper B gets in line behind A and waits. B has not checked the stock yet.'
         );
-        decide('A', aSaw, 'A appends its order and commits, which releases the lock.');
+        decide(
+            'A',
+            aSaw,
+            "Shopper A orders the item, and the store adds it to the ledger. Now it is B's turn."
+        );
         const bSaw = ledger;
         buyers.B = { kind: 'reading', sees: available(bSaw) };
         record(
             'B',
             '-- lock granted',
-            "B gets the lock and reads now, after A's order. Nothing is available."
+            "Shopper B checks the stock now, after A's order. None is left."
         );
-        decide(
-            'B',
-            bSaw,
-            'B decides from what it read and is refused. The customer is told the truth.'
-        );
+        decide('B', bSaw, 'Shopper B is told the item is gone, which is true.');
     }
 
     if (strategy === 'serializable') {
@@ -137,16 +133,16 @@ const run = (strategy: Strategy): Race => {
         record(
             'A',
             `begin isolation level serializable;\n${READ}`,
-            'Buyer A reads in a serializable transaction. One unit is available.'
+            'Shopper A checks the stock. One item is left.'
         );
         const bSaw = ledger;
         buyers.B = { kind: 'reading', sees: available(bSaw) };
         record(
             'B',
             `begin isolation level serializable;\n${READ}`,
-            'Buyer B reads at the same moment and also sees one unit. Nothing waits.'
+            'Shopper B checks at the same moment and also sees one left. Neither waits.'
         );
-        decide('A', aSaw, 'A appends its order and commits.');
+        decide('A', aSaw, 'Shopper A orders the item, and the store adds it to the ledger.');
         if (order('B', bSaw).ok) {
             buyers.B = {
                 kind: 'aborted',
@@ -155,7 +151,7 @@ const run = (strategy: Strategy): Race => {
             record(
                 'B',
                 `${WRITE('B')}\n-- ERROR 40001: could not serialize access`,
-                "B tries to commit an order based on a read that A's commit has made stale. Postgres sees that the two could not have run one after the other, and aborts B."
+                "Shopper B tries to order, but what B saw is out of date. The database sees the clash and stops B's order."
             );
         }
         const retrySaw = ledger;
@@ -163,9 +159,9 @@ const run = (strategy: Strategy): Race => {
         record(
             'B',
             `-- the store backs off and retries\nbegin isolation level serializable;\n${READ}`,
-            "The store retries B after a short, random pause. This time B reads A's order. Nothing is available."
+            "The store waits a moment and tries B's order again. This time B sees A's order. None is left."
         );
-        decide('B', retrySaw, 'B decides again and is refused.');
+        decide('B', retrySaw, 'Shopper B is told the item is gone, which is true.');
     }
 
     return { steps, accepted, finalAvailable: available(ledger) };
