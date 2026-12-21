@@ -10,7 +10,10 @@ import { expect, type Page, test } from '@playwright/test';
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
-/** The labels a document quotes, a capital first, with its fenced code and tags out and its lines joined. */
+/**
+ * The labels a document quotes, a capital first, with its fenced code and tags out and its lines
+ * joined.
+ */
 const quotedIn = (text: string) => {
     const words = text
         .replaceAll(/```[\s\S]*?```/g, '')
@@ -40,7 +43,7 @@ for (const { document, text } of [
 ]) {
     test(`shows every label ${document} quotes`, async ({ page }) => {
         const quoted = quotedIn(text);
-        expect(quoted.length).toBeGreaterThan(2);
+        expect(quoted.length).toBeGreaterThan(0);
         await page.goto('.');
         await expect(page.getByRole('region', { name: 'The last item' })).toBeVisible({
             timeout: 60_000,

@@ -494,22 +494,11 @@ test('takes the quantity typed after the field is cleared by keyboard, and says 
 });
 
 for (const { typed, button, then } of [
-    { typed: '', button: 'Place an order', then: 'Order 1 went through, with 2 set aside for it.' },
-    {
-        typed: '0',
-        button: 'Place an order',
-        then: 'Order 1 went through, with 2 set aside for it.',
-    },
-    {
-        typed: '51',
-        button: 'Place an order',
-        then: 'Order 1 went through, with 2 set aside for it.',
-    },
-    {
-        typed: '',
-        button: 'Hold it in a cart',
-        then: 'Cart 1 holds 2 for a minute while the shopper pays.',
-    },
+    { typed: '', button: 'Place an order', then: 'Order 1 went through, with 50 set aside' },
+    { typed: '0', button: 'Place an order', then: 'Order 1 went through, with 50 set aside' },
+    { typed: '1.5', button: 'Place an order', then: 'Order 1 went through, with 50 set aside' },
+    { typed: '51', button: 'Place an order', then: 'Order 1 went through, with 50 set aside' },
+    { typed: '', button: 'Hold it in a cart', then: 'Cart 1 holds 50 for a minute' },
 ]) {
     const quantityIs = typed === '' ? 'empty' : typed;
     test(`sends nothing from "${button}" while the quantity is ${quantityIs}, and says what it needs`, async ({
@@ -537,8 +526,8 @@ for (const { typed, button, then } of [
         await expect(live.getByText('Enter a whole number from 1 to 50.')).toBeVisible();
         await expect(live.getByRole('list', { name: 'Answers' })).toHaveCount(0);
 
-        // The number put right goes through as the first order or cart, and the error goes.
-        await quantity.fill('2');
+        // The most the field takes goes through as the first order or cart, and the error goes.
+        await quantity.fill('50');
         await press.click();
         const answers = live.getByRole('list', { name: 'Answers' }).getByRole('listitem');
         await expect(answers).toHaveCount(1);
@@ -808,7 +797,47 @@ test("puts a cart's item back on sale when its minute runs out", async ({ page }
     await expect(
         live.getByRole('list', { name: 'Answers' }).getByRole('listitem').first()
     ).toContainText('Cart 1 ran out of time, but 5 are still for sale. Place an order instead.');
+
+    // Recording it writes the cart's ending in the history, and takes the cart off the list.
+    await cart.getByRole('button', { name: 'Record that it ran out' }).click();
+    await expect(
+        live.getByRole('list', { name: 'Answers' }).getByRole('listitem').first()
+    ).toContainText('Recorded that Cart 1 ran out of time.');
+    await expect(cart).toHaveCount(0);
 });
+
+for (const { path, arrives } of [
+    { path: '.', arrives: 'on the page' },
+    { path: './#live', arrives: 'by a link to the store' },
+]) {
+    test(`moves focus from the loading card to the store that replaces it, without scrolling, for a visitor who arrives ${arrives}`, async ({
+        page,
+    }) => {
+        let release = () => {};
+        const held = new Promise<void>((resolve) => (release = resolve));
+        await page.route('**/pglite-*.wasm', async (route) => {
+            await held;
+            await route.continue();
+        });
+        await page.goto(path);
+        const link = page.getByRole('link', { name: 'read how it works' });
+        await expect(link).toBeVisible();
+        // Bounded, so a link the keyboard cannot reach fails here rather than hanging the run.
+        const reached = () =>
+            page.evaluate<boolean>("document.activeElement.textContent === 'read how it works'");
+        for (let press = 0; press < 20 && !(await reached()); press += 1) {
+            await page.keyboard.press('Tab');
+        }
+        await expect(link).toBeFocused();
+        const scrolled = () => page.evaluate<number>('Math.round(window.scrollY)');
+        const before = await scrolled();
+
+        release();
+        const live = await ready(page);
+        await expect(live).toBeFocused();
+        expect(await scrolled()).toBe(before);
+    });
+}
 
 test('leaves a visitor who scrolls away where they are when the store arrives', async ({
     page,

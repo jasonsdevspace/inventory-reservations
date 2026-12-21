@@ -1,4 +1,4 @@
-import { Callout, SkipLink, StatusProvider } from '@jasonsdevspace/design-kit/react';
+import { Callout, SkipLink, StatusProvider, useKeptFocus } from '@jasonsdevspace/design-kit/react';
 import { useEffect, useRef, useState } from 'react';
 
 import { bootDemoDatabase, type DemoDatabase } from '../db/boot.js';
@@ -84,6 +84,10 @@ const useLandOnSection = (ready: boolean) => {
 export const App = () => {
     const [boot, setBoot] = useState<Boot>({ state: 'starting' });
     useLandOnSection(boot.state === 'ready');
+    // The loading card's link goes as the store is drawn or the start fails. Focus on it moves to
+    // the section with the store's id, the store or the card itself, rather than the page's body,
+    // and without scrolling, since the visitor did not ask to move.
+    const loadingCard = useKeptFocus<HTMLElement>('live', { preventScroll: true });
 
     useEffect(() => {
         booting ??= downloadDatabaseFiles().then(bootDemoDatabase);
@@ -132,12 +136,16 @@ export const App = () => {
                     </StatusProvider>
                 ) : (
                     <section
+                        ref={loadingCard}
                         className="dk-panel"
                         id="live"
                         tabIndex={-1}
+                        aria-labelledby="live-title"
                         data-loading={boot.state === 'starting' ? '' : undefined}
                     >
-                        <h2 className="dk-panel-title">Try it yourself</h2>
+                        <h2 className="dk-panel-title" id="live-title">
+                            Try it yourself
+                        </h2>
                         {boot.state === 'starting' ? (
                             <p className="dk-note">
                                 Starting the demo's database in your browser. The first visit

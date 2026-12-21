@@ -366,8 +366,8 @@ this service's own store code, with the same schema, roles and row level securit
 <summary>What CI checks on the demo</summary>
 
 CI builds the browser demo in `demo/` as it is published, visits it in Chromium on a desktop and a
-phone with an axe audit on each visit, and audits it with Lighthouse: accessibility has to score a
-hundred and search ninety, and the page has to stay inside budgets for its paint, layout shift and
+phone, audits each of its pages with axe, and audits it with Lighthouse: accessibility has to score
+a hundred and search ninety, and the page has to stay inside budgets for its paint, layout shift and
 the bytes it ships. The performance score is reported rather than gated, since Postgres starting in
 the page counts as blocking time. The build those checks ran against is the one the deploy
 publishes, and the deploy waits for every check, the image build and its scan among them, so a merge

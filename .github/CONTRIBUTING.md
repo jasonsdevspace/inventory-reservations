@@ -28,12 +28,12 @@ project repository takes, and `eslint.config.js` adds only the rules that name t
 folders. The demo keeps its own TypeScript settings, since its checks install only its own
 dependencies.
 
-A change to the demo in `demo/` also has to pass the demo's checks, which
-[Check the demo](../README.md#check-the-demo) lists with their commands. CI builds the demo as it is
-published and runs its tests against Postgres running in the page. It visits the demo in Chromium
-on a desktop and a phone, with an axe audit on each visit, and audits both its pages with
-Lighthouse, where accessibility has to score a hundred. CI also builds and scans the image the
-service ships as, as [Check the image](../README.md#check-the-image) describes.
+A change to the demo in `demo/` also has to pass the demo's checks, which [Check the
+demo](../README.md#check-the-demo) lists with their commands. CI builds the demo as it is published
+and runs its tests against Postgres running in the page. It visits the demo in Chromium on a desktop
+and a phone, audits each of its pages with axe, and audits the two main ones with Lighthouse, where
+accessibility has to score a hundred. CI also builds and scans the image the service ships as, as
+[Check the image](../README.md#check-the-image) describes.
 
 ## Writing
 

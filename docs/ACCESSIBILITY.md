@@ -15,9 +15,10 @@ finding fails the pull request.
 - **Automated audits.** axe audits the demo page once Postgres has started in it, again after an
   order is placed and the store switched, and the page on how it works, each in Chromium at a
   desktop size and a phone size.
-- **The not-found page.** axe audits it in the light theme and the dark one, at 1280 pixels wide, and
-  at 320 at one and two times the text size, where it does not scroll sideways. Its skip link, its
-  links and their size are held there too, and it is opened with script turned off.
+- **The not-found page.** axe audits it in the light theme and the dark one, at 1280 pixels wide,
+  and at 320 at one and two times the text size, where it does not scroll sideways. Its skip link is
+  held there too, the two links in its content are at least 24 pixels tall, and it is opened with
+  script turned off.
 - **Edges of controls.** Every button and text field that is not unavailable on both pages, and the
   link drawn as a button that opens the demo, holds its edge at 3 to 1 against what it sits on and
   against its own fill, in the light theme and the dark one. Where its fill is its edge, as on the
@@ -30,17 +31,19 @@ finding fails the pull request.
   there. On the demo page, the first stops the keyboard reaches, from the skip link through the
   strip and the page's own links to the buttons of "Two shoppers, one item", each show a solid focus
   ring in the accent color.
-- **Target size.** Every disclosure summary on the demo page and every link that stands alone on
-  both pages is at least 24 pixels tall.
+- **Target size.** Every disclosure summary on the demo page, the link drawn as a button on each
+  page and the link in the header of the page on how it works are measured at 24 pixels tall or
+  more. Lighthouse checks the size and spacing of every other target that shows on both pages.
 - **Reflow.** The page on how it works does not scroll sideways at a desktop size or a phone size.
   At 320 and 390 pixels wide, at one and two times the text size, nothing on either page reaches
-  past the screen, on the demo page before and after it has been used. A chart's words there are
-  at least 10 pixels tall, and at least 14 at twice the text size.
+  past the screen, on the demo page before and after it has been used. A wide table or block of code
+  scrolls sideways in a box of its own. A chart's words there are at least 10 pixels tall, and at
+  least 14 at twice the text size.
 - **A point's numbers.** Pointing at or tapping a chart shows that point's numbers on a line between
   the legend and the plot. At 320, 390 and 1280 pixels wide, at one and two times the text size,
-  they cover no part of the chart and move nothing on the page.
-  Where charts sit side by side, each legend stays right under its title's words, with the text
-  spacing WCAG asks for too.
+  they cover no part of the chart and move nothing on the page. The tests point, and never tap.
+- **Text spacing.** Where charts sit side by side, each legend stays right under its title's words
+  with the text spacing WCAG asks a page to bear. No other test sets that spacing.
 - **Lighthouse.** Both pages score a hundred for accessibility.
 
 ## Where it works
@@ -53,13 +56,19 @@ system's light or dark setting unless the visitor has chosen a theme on jasonsde
 
 - The browser tests and Lighthouse run only in Chromium, so other browsers are covered by the build
   target alone, not by a test here.
-- The full audits and the focus ring check run in the light theme. The dark theme is held by the
-  checks on the edges of controls and on unavailable buttons.
+- On the demo page and the page on how it works, axe and the focus ring check run in the light theme
+  alone. In the dark theme, tests hold the edges of controls on both pages and the unavailable "Next
+  step" button's label, and no test holds the contrast of the rest of the text. The not-found page
+  is audited in both themes.
 - Postgres starts on the page's main thread once the page has painted, so for a few seconds the
   page can be slow to answer a key press or a tap, and the live part of the demo appears only once
   it has started.
-- No test runs a screen reader. What one would announce is checked through the names, roles and
-  states the browser tests find each control by.
+- Nothing announces that the database has started. A visitor whose focus was on the loading card is
+  moved to the store that replaces it, and anyone else comes to the store by reading on.
+- A cart in the live store lasts one minute, and nothing on the page extends it. A screen reader is
+  not told when it runs out, which shows only in the cart's own row.
+- No test runs a screen reader. The browser tests check what one works from instead: the names,
+  roles and states of the controls, and the words that reach the page's live regions.
 - The criteria a tool cannot judge, such as whether a heading describes its section or a link's
   words say where it leads, are held by no test here.
 - A chart's points answer to a pointer and not to the keyboard. The chart's own label gives a screen

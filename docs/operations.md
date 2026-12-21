@@ -17,24 +17,49 @@ docker buildx imagetools inspect ghcr.io/jasonsdevspace/inventory-reservations:m
 docker buildx imagetools inspect ghcr.io/jasonsdevspace/inventory-reservations:main --format '{{ json .Provenance }}'
 ```
 
-1. **Migrate first, as the owner.** Run `dist/postgres/migrate/migrate-cli.js` with `DATABASE_URL`
-   and `APP_DB_PASSWORD`. The database has to exist already, and the owner in `DATABASE_URL` has to
-   own it and be allowed to create roles. The migration applies the schema, creates the service's
-   role with its limited rights, and installs the row level security policies. It is safe to run
-   again, and it is a deployment step, never something the service does on startup. Always set
-   `APP_DB_PASSWORD`, on every run. Without it, the migration sets the role's password to one
-   published in this repository.
-2. **Add each merchant and its stock, as the owner.** The migration leaves the database empty, and
-   a request whose key belongs to no merchant gets a 401. [Adding a merchant](#adding-a-merchant)
-   has the commands.
-3. **Start the API as the service role.** The image's default command is the API. Give it
-   `APP_DATABASE_URL`, which connects as `reservations_app`, the role the migration created, with the
-   password set in `APP_DB_PASSWORD`, as in
-   `postgres://reservations_app:PASSWORD@HOST:5432/DATABASE`. It refuses to start with credentials
-   that would bypass row level security, such as the owner's.
+In the commands below, `VERSION`, `HOST`, `DATABASE` and the names and passwords in capitals are
+yours to fill in. `localhost` inside a container is the container itself, so `HOST` is an address
+the container can reach, such as `host.docker.internal` for a database on the same machine under
+Docker Desktop. A character in a password that means something in an address, such as `@`, is
+percent-encoded there, as `%40`. `APP_DB_PASSWORD` is not an address, so it takes the password as it
+is.
+
+1. **Migrate first, as the owner.** The database has to exist already, and the owner in
+   `DATABASE_URL` has to own it and be allowed to create roles.
+
+    ```bash
+    docker run --rm \
+      --env DATABASE_URL='postgres://OWNER:OWNER_PASSWORD@HOST:5432/DATABASE' \
+      --env APP_DB_PASSWORD='APP_PASSWORD' \
+      ghcr.io/jasonsdevspace/inventory-reservations:VERSION \
+      dist/postgres/migrate/migrate-cli.js
+    ```
+
+    The migration applies the schema, creates the service's role, `reservations_app`, with its
+    limited rights, and installs the row level security policies. It is safe to run again, and it is
+    a deployment step, never something the service does on startup. Always set `APP_DB_PASSWORD`, on
+    every run. Without it, the migration sets the role's password to one published in this
+    repository.
+
+2. **Add each merchant and its stock, as the owner.** The migration adds no merchants, and a request
+   whose key belongs to no merchant gets a 401. [Adding a merchant](#adding-a-merchant) has the
+   commands.
+3. **Start the API as the service role.** The image's default command is the API. Its
+   `APP_DATABASE_URL` connects as `reservations_app`, with the password set in `APP_DB_PASSWORD`.
+
+    ```bash
+    docker run --detach --name inventory-reservations --publish 8080:8080 \
+      --env APP_DATABASE_URL='postgres://reservations_app:APP_PASSWORD@HOST:5432/DATABASE' \
+      ghcr.io/jasonsdevspace/inventory-reservations:VERSION
+    ```
+
+    It refuses to start with credentials that would bypass row level security, such as the owner's.
+
 4. **Route traffic by the probes.** `GET /health` answers whether the process is alive, and
    `GET /ready` whether it can serve, database included. A database outage takes instances out of
    rotation through `/ready` without restarting them.
+5. **Schedule the jobs.** Three jobs clean up, record expired holds and check the ledger, from the
+   same image. [Scheduled jobs](#scheduled-jobs) has their commands and how often to run each.
 
 The rate limit is counted in each instance, so with several instances behind a load balancer the
 effective limit per key is the per-instance limit times the instance count.
