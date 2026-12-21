@@ -6,9 +6,10 @@ import type { Plugin } from 'vite';
  * sends no headers of its own. Everything a page loads comes from its own origin, so the policy
  * allows that, images as data URLs, the design kit's pre-paint theme script by the hash the kit
  * gives for it, the WebAssembly Postgres runs as, the worker a visitor's own query runs in, and the
- * visit counts' connection to Plausible, and nothing else. The kit's own plugin puts the script into the page, and the script reads the
- * theme the portfolio saved, so this page and jasonsdevspace.com switch together. The dev server is
- * left without a policy, since Vite injects its styles and its client inline while it serves.
+ * visit counts' connection to Plausible, and nothing else. The kit's own plugin puts the script
+ * into the page, and the script reads the theme the portfolio saved, so this page and
+ * jasonsdevspace.com switch together. The dev server is left without a policy, since Vite injects
+ * its styles and its client inline while it serves.
  *
  * Beside it goes a referrer policy that hands any page the visitor goes on to the site's origin and
  * nothing more. A browser already does that for another site, but the portfolio and the other
