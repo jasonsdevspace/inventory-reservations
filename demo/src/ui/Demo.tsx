@@ -4,10 +4,12 @@ import {
     type CalloutTone,
     ChoiceField,
     InputField,
+    useFormRefusal,
     useKeptFocus,
     useStatus,
 } from '@jasonsdevspace/design-kit/react';
 import {
+    type FormEvent,
     type ReactNode,
     type RefObject,
     useCallback,
@@ -227,6 +229,19 @@ const describe = (press: Press, outcome: Outcome): Report => {
     }
 };
 
+/** The most one order or cart may ask for on this page. */
+const MOST = 50;
+
+/** What the quantity needs, whichever way it is wrong, so one sentence answers them all. */
+const QUANTITY_NEEDS = `Enter a whole number from 1 to ${String(MOST)}.`;
+const QUANTITY_WORDS = {
+    valueMissing: QUANTITY_NEEDS,
+    badInput: QUANTITY_NEEDS,
+    rangeUnderflow: QUANTITY_NEEDS,
+    rangeOverflow: QUANTITY_NEEDS,
+    stepMismatch: QUANTITY_NEEDS,
+};
+
 /** A cart needs an item with some left, which the first step has used up on the last item. */
 const CHOOSE_FIRST = 'First, choose an item that still has some left.';
 const CHOOSE_ANOTHER = 'Choose an item that still has some left.';
@@ -274,7 +289,17 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
     // newer ones arrive above it.
     const [reports, setReports] = useState<(Report & { readonly id: number })[]>([]);
     const reportId = useRef(0);
-    const [quantity, setQuantity] = useState(1);
+    // The quantity as it was typed, so a field cleared by keyboard stays empty for the next digit.
+    const [quantity, setQuantity] = useState('1');
+    const [quantityError, setQuantityError] = useState<string>();
+    const quantityFormId = useId();
+    const holdButton = useRef<HTMLButtonElement>(null);
+    // A quantity the field cannot take stops the submit before anything is sent. Focus goes to the
+    // field, and its error is said on the page's status line.
+    const [quantityForm] = useFormRefusal<HTMLFormElement>({
+        errorWords: QUANTITY_WORDS,
+        invalid: (failures) => setQuantityError(failures[0]?.words),
+    });
     const [busy, setBusy] = useState(false);
     const counter = useRef({ order: 0, cart: 0 });
     const rowList = useRef<HTMLUListElement>(null);
@@ -352,11 +377,10 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
         return `${prefix}-${String(counter.current[prefix])}`;
     };
 
-    const placeOrder = () => {
+    const placeOrder = (asked: number) => {
         const orderId = nextId('order');
         const key = `key-${orderId}`;
         const subject = named(orderId);
-        const asked = quantity;
         lastPlacement.current = { merchantId, sku, orderId, quantity: asked, key };
         return act(
             {
@@ -405,10 +429,9 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
         );
     };
 
-    const placeHold = () => {
+    const placeHold = (asked: number) => {
         const holdId = nextId('cart');
         const subject = named(holdId);
-        const asked = quantity;
         return act(
             {
                 subject,
@@ -429,6 +452,18 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                     strict
                 )
         );
+    };
+
+    // An order and a cart take the same quantity, so both buttons submit the one form that checks
+    // it. Enter in the field submits as "Place an order" does.
+    const submitQuantity = (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        setQuantityError(undefined);
+        const { submitter } = event.nativeEvent as SubmitEvent;
+        const asked = Number(quantity);
+        void (submitter !== null && submitter === holdButton.current
+            ? placeHold(asked)
+            : placeOrder(asked));
     };
 
     const shipOrCancel = (verb: 'Ship' | 'Cancel', orderId: string) => {
@@ -538,22 +573,17 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
 
                     {/* A form, as design-kit's reference writes a field with an action, so Enter in
                         the quantity places the order as the button does. */}
-                    <form
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            void placeOrder();
-                        }}
-                    >
+                    <form id={quantityFormId} ref={quantityForm} onSubmit={submitQuantity}>
                         <InputField
                             label="Quantity"
                             type="number"
                             min={1}
-                            max={50}
+                            max={MOST}
+                            required
                             measure="short"
                             value={quantity}
-                            onChange={(event) =>
-                                setQuantity(Math.max(1, Number(event.target.value) || 1))
-                            }
+                            error={quantityError}
+                            onChange={(event) => setQuantity(event.target.value)}
                             action={
                                 <Button type="submit" accent busy={busy}>
                                     Place an order
@@ -585,7 +615,12 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
                                 explains={`A cart holds the item for a minute while the shopper pays. If time runs out, it goes back on sale. ${CHOOSE_FIRST}`}
                             >
                                 <div className="dk-actions">
-                                    <Button off={busy} onClick={() => void placeHold()}>
+                                    <Button
+                                        ref={holdButton}
+                                        type="submit"
+                                        form={quantityFormId}
+                                        off={busy}
+                                    >
                                         Hold it in a cart
                                     </Button>
                                 </div>

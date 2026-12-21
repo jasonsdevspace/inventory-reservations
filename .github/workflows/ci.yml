@@ -116,7 +116,7 @@ jobs:
     # page. Its tests check the claims the page makes to a visitor, and the
     # build catches the store picking up anything a browser cannot load.
     # The build is then visited in a real browser, desktop and phone, with
-    # an axe audit on each visit, and audited by Lighthouse with budgets.
+    # an axe audit of each page, and audited by Lighthouse with budgets.
     # It is built for the project site's path, so what is checked is the
     # page a visitor receives rather than a copy served from the root.
     demo:

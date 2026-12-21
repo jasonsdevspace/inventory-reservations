@@ -67,7 +67,7 @@ for (const { how, fail, says } of FAILURES) {
 
                 await page.getByRole('button', { name: 'Next step' }).click();
                 await expect(page.getByText(/^Step 2 of/).filter({ visible: true })).toBeVisible();
-                await expect(page.getByRole('img', { name: /^Hot product/ }).first()).toBeVisible();
+                await expect(page.getByRole('img', { name: /^Hot item/ }).first()).toBeVisible();
                 await page.unroute(`**/${file}`);
             });
         }
@@ -96,4 +96,21 @@ test('starts once a slow file arrives, each file downloaded once', async ({ page
     });
     expect(new Set(asked).size).toBe(FILES.length);
     expect(asked).toHaveLength(FILES.length);
+});
+
+test('keeps focus on the card, by name, when a failed start takes its link away', async ({
+    page,
+}) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route(`**/${FILES[0] ?? ''}`, async (route) => {
+        await held;
+        await route.fulfill({ status: 404, body: 'Not found' });
+    });
+    await page.goto('.');
+    await page.getByRole('link', { name: 'read how it works' }).focus();
+
+    release();
+    await expect(message(page)).toContainText("Postgres, the demo's database, could not start");
+    await expect(page.getByRole('region', { name: 'Try it yourself' })).toBeFocused();
 });

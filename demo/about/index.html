@@ -54,7 +54,7 @@
                 <ol class="dk-steps" role="list">
                     <li>
                         <strong class="dk-steps-title"
-                            >The order names a product and a quantity.</strong
+                            >The order names an item and a quantity.</strong
                         >
                         <span class="dk-steps-note"
                             >It can also carry a receipt, a code the sender picks, so the same order
@@ -65,9 +65,9 @@
                         <span class="dk-steps-arrow" aria-hidden="true">↓</span>
                         <strong class="dk-steps-title">It waits its turn.</strong>
                         <span class="dk-steps-note"
-                            >Orders for the same product line up and go one at a time. Each reads
-                            the shelf after the order ahead of it has finished, so nobody decides
-                            from a stale picture.</span
+                            >Orders for the same item line up and go one at a time. Each reads the
+                            shelf after the order ahead of it has finished, so nobody decides from a
+                            stale picture.</span
                         >
                     </li>
                     <li>
@@ -112,15 +112,17 @@
                 <p>
                     Each of these is a mistake real stores make. Each has a test behind it in the
                     repo. Each link opens the demo at the right place, and your browser's back
-                    button brings you here. In the demo, a refusal is the rule working, which is why
-                    it is shown as a success.
+                    button brings you here. In the demo, a refusal is a rule working. Under "Try to
+                    break it", a blocked try is shown as a success, because the rule held. Under
+                    "Try it yourself", a refused order is shown in red, because the shopper's order
+                    did not go through.
                 </p>
 
                 <h3>Two shoppers, one item</h3>
                 <p>
                     Both see one left, both are told yes, and the store has sold something it does
                     not have. The history records that faithfully and does nothing to stop it. Here
-                    orders for a product take turns, and the second one reads the first before it
+                    orders for an item take turns, and the second one reads the first before it
                     decides. "Show the database steps" opens the exact instructions sent to the
                     database, for anyone who wants them.
                     <a href="../#race"
@@ -131,10 +133,11 @@
 
                 <h3>A second try with the same receipt</h3>
                 <p>
-                    A customer's connection drops after they press buy, the app retries, and one
+                    A shopper's connection drops after they press buy, the app retries, and one
                     purchase becomes two orders. Here every order can carry a receipt, and a second
                     try with the same receipt gets the first answer back and places nothing new. The
-                    receipt is kept long enough to outlast every retry.
+                    service keeps each receipt for 24 hours by default. Whoever runs it has to set a
+                    longer time if an app might go on retrying past that.
                     <a href="../#live"
                         >Place an order, then open "More to try" and press "Retry the last
                         order".</a
@@ -143,11 +146,11 @@
 
                 <h3>The cart that walked away</h3>
                 <p>
-                    A shopper puts the last unit in a cart, wanders off, and nobody else can buy it.
-                    Here a checkout hold sets stock aside for a fixed time, fifteen minutes in the
-                    service and one minute in the demo so you can watch it. The moment it runs out
-                    the unit is back on sale, and a cleanup job writes down afterward how the hold
-                    ended.
+                    A shopper puts the last item in a cart, wanders off, and nobody else can buy it.
+                    Here a checkout hold sets stock aside for a fixed time, fifteen minutes by
+                    default in the service and one minute in the demo so you can watch it. The
+                    moment it runs out the item is back on sale, and a cleanup job writes down
+                    afterward how the hold ended.
                     <a href="../#live"
                         >Choose an item that still has some left, then open "More to try", press
                         "Hold it in a cart" and wait a minute.</a
@@ -158,9 +161,9 @@
                 <p>
                     A quantity column can be changed by a bug or a well-meaning fix, and afterward
                     nobody can say why. Here the service connects as a role that cannot change or
-                    delete anything, and the database refuses an edit from its owner too. The only
-                    way to correct the history is to add a line that says so. In the history a
-                    negative line takes a unit away and a positive one gives it back.
+                    delete a line of the history, and the database refuses an edit from its owner
+                    too. The only way to correct the history is to add a line that says so. In the
+                    history a negative line takes stock away and a positive one gives it back.
                     <a href="../#rules"
                         >Under "Try to break it", find "Rewrite the history as the store" and press
                         "Change a past entry", then press "Change a past entry as the owner" under
@@ -184,13 +187,14 @@
 
                 <h3>The mistake nobody noticed</h3>
                 <p>
-                    A bad entry in the history makes a product look more available than it is, until
-                    a customer is told yes for a unit that does not exist. Here a reconciliation job
-                    checks every history against the rules a correct one keeps and reports what is
-                    wrong. It fixes nothing, because an automatic fix would guess, so a person
-                    records the correction instead.
+                    A bad entry in the history makes an item look more available than it is, until a
+                    shopper is told yes when none are left. Here a reconciliation job checks every
+                    history against the rules a correct one keeps and reports what is wrong. It
+                    fixes nothing, because an automatic fix would guess, so a person records the
+                    correction instead.
                     <a href="../#rules"
-                        >Press "Write a bad entry", then "Run the daily check", then "Fix it with a
+                        >Under "Try to break it", find "Catch a bad entry nobody noticed" and press
+                        "Write a bad entry", then "Run the daily check", then "Fix it with a
                         correcting entry".</a
                     >
                 </p>

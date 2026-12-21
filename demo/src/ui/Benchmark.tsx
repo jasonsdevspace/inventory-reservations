@@ -39,7 +39,7 @@ const pick = (shape: string, measure: (s: Scenario) => number): Series[] =>
         }),
     }));
 
-const buyers = (count: number) => `${String(count)} ${count === 1 ? 'buyer' : 'buyers'}`;
+const shoppers = (count: number) => `${String(count)} ${count === 1 ? 'shopper' : 'shoppers'}`;
 
 export const Benchmark = () => (
     <section className="dk-panel" id="benchmark" tabIndex={-1} aria-labelledby="benchmark-title">
@@ -47,38 +47,38 @@ export const Benchmark = () => (
             What each protection costs
         </h2>
         <p className="dk-note">
-            Both strategies sell the last unit exactly once. They differ in what that costs as more
-            buyers arrive together. Measured with <code>npm run bench</code> against real Postgres
+            Both strategies sell the last item exactly once. They differ in what that costs as more
+            shoppers arrive together. Measured with <code>npm run bench</code> against real Postgres
             on {results.environment.cpu}, so the shapes carry over to other machines and the
             absolute numbers do not.
         </p>
 
         <div className="charts">
             <LineChart
-                title="Hot product: orders per second"
+                title="Hot item: orders per second"
                 unit="orders/s"
                 suffix="/s"
                 categories={levels}
-                categoryLabel="Buyers"
-                counted={buyers}
+                categoryLabel="Shoppers"
+                counted={shoppers}
                 series={pick('one_sku', (s) => s.throughput)}
             />
             <LineChart
-                title="Hot product: slowest 1% of orders"
+                title="Hot item: slowest 1% of orders"
                 unit="ms"
                 suffix=" ms"
                 categories={levels}
-                categoryLabel="Buyers"
-                counted={buyers}
+                categoryLabel="Shoppers"
+                counted={shoppers}
                 series={pick('one_sku', (s) => s.latency.p99)}
             />
             <LineChart
-                title="Different products: orders per second"
+                title="Different items: orders per second"
                 unit="orders/s"
                 suffix="/s"
                 categories={levels}
-                categoryLabel="Buyers"
-                counted={buyers}
+                categoryLabel="Shoppers"
+                counted={shoppers}
                 series={pick('own_sku', (s) => s.throughput)}
             />
         </div>
@@ -97,7 +97,7 @@ export const Benchmark = () => (
                             <th scope="col">Scenario</th>
                             <th scope="col">Strategy</th>
                             <th scope="col" className="dk-table-number">
-                                Buyers
+                                Shoppers
                             </th>
                             <th scope="col" className="dk-table-number">
                                 Orders a second
@@ -116,9 +116,7 @@ export const Benchmark = () => (
                     <tbody>
                         {scenarios.map((s) => (
                             <tr key={`${s.shape}-${s.strategy}-${s.concurrency}`}>
-                                <td>
-                                    {s.shape === 'one_sku' ? 'Hot product' : 'Different products'}
-                                </td>
+                                <td>{s.shape === 'one_sku' ? 'Hot item' : 'Different items'}</td>
                                 <td>{s.strategy === 'row_lock' ? 'Row lock' : 'Serializable'}</td>
                                 <td className="dk-table-number">{s.concurrency}</td>
                                 <td className="dk-table-number">{s.throughput}</td>
@@ -134,16 +132,16 @@ export const Benchmark = () => (
 
         <ul>
             <li>
-                <b>Row lock holds steady on a hot product.</b> Orders wait in line, so latency grows
+                <b>Row lock holds steady on a hot item.</b> Orders wait in line, so latency grows
                 with the queue, but throughput stays flat and no order is refused.
             </li>
             <li>
-                <b>Serializable falls behind on a hot product.</b> Conflicting orders are aborted
-                and retried, the slowest take far longer, and some run out of retries.
+                <b>Serializable falls behind on a hot item.</b> Conflicting orders are aborted and
+                retried, the slowest take far longer, and some run out of retries.
             </li>
             <li>
                 <b>Serializable pays even with no real race.</b> Postgres tracks its reads by page,
-                and orders for different products share ledger pages, so unrelated orders conflict.
+                and orders for different items share ledger pages, so unrelated orders conflict.
             </li>
         </ul>
 

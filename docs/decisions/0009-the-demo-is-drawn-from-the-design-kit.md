@@ -2,6 +2,14 @@
 
 **Status:** accepted
 
+**Note, 2026-12-20.** The demo page has changed since, in ways the words below do not show. The
+answers in the live store and under "Try to break it" are now said on the page's status line,
+design-kit's `StatusProvider`, and the callouts that show them are not live, so the browser tests
+hold what the status line says and that a card has no live region of its own. The race's verdict is
+still a live callout. The race's choices are choice fields, as the store's and the item's are, and
+no toggle is left on the page. One button, "How it works", follows the page's lead in place of the
+pills.
+
 ## Context
 
 The demo kept its own copies of what the portfolio's design kit, `@jasonsdevspace/design-kit`, now

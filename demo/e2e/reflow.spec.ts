@@ -158,8 +158,8 @@ for (const width of [320, 390, 1280]) {
 
             for (const chart of await page.locator('.chart').all()) {
                 for (const [point, says] of [
-                    [chart.locator('.hit').last(), '32 buyers'],
-                    [chart.locator('.hit').first(), '1 buyer'],
+                    [chart.locator('.hit').last(), '32 shoppers'],
+                    [chart.locator('.hit').first(), '1 shopper'],
                 ] as const) {
                     await point.hover();
                     const count = chart.getByText(says, { exact: true });
@@ -226,14 +226,14 @@ test.describe('beside one another', () => {
     }
 });
 
-test("a chart's label names the buyers each number belongs to", async ({ page }) => {
+test("a chart's label names the shoppers each number belongs to", async ({ page }) => {
     await page.goto('.');
     await started(page);
     const labels = await page.evaluate<string[]>(
         `[...document.querySelectorAll('.chart svg')].map((svg) => svg.getAttribute('aria-label'))`
     );
     expect(labels).toHaveLength(3);
-    for (const label of labels) expect(label).toContain('at 1, 2, 4, 8, 16 and 32 buyers.');
+    for (const label of labels) expect(label).toContain('at 1, 2, 4, 8, 16 and 32 shoppers.');
 });
 
 test.describe('the race', () => {

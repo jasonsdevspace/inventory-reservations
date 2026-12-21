@@ -57,9 +57,10 @@ It answers this.
 }
 ```
 
-### 2. Place an order, which a retry never places twice
+### 2. Place an order, and send it again without placing it twice
 
-The idempotency key makes the request safe to retry.
+The idempotency key makes the request safe to retry for as long as the key is kept, which is 24
+hours by default.
 
 ```bash
 curl localhost:8080/orders \
