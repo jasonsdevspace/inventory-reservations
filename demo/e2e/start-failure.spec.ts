@@ -60,13 +60,13 @@ for (const { how, fail, says } of FAILURES) {
 
                 release();
                 await expect(message(page)).toContainText(
-                    `Postgres, the demo's database, could not start: ${says}. "Two buyers, one unit" and "What each protection costs" still work.`
+                    `Postgres, the demo's database, could not start: ${says}. "Two shoppers, one item" and "What each protection costs" still work.`
                 );
                 await expect(message(page)).toHaveAttribute('data-before', 'yes');
                 await expect(page.getByText(/^Starting the demo's database/)).toHaveCount(0);
 
                 await page.getByRole('button', { name: 'Next step' }).click();
-                await expect(page.getByText(/^Step 2 of/)).toBeVisible();
+                await expect(page.getByText(/^Step 2 of/).filter({ visible: true })).toBeVisible();
                 await expect(page.getByRole('img', { name: /^Hot product/ }).first()).toBeVisible();
                 await page.unroute(`**/${file}`);
             });

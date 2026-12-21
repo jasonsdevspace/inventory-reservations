@@ -127,7 +127,9 @@ for (const theme of THEMES) {
                 name: 'The last item',
             })
         ).toBeVisible({ timeout: 60_000 });
-        // The store's radios sit under "More to try", so it is opened to draw them.
+        // The race's second choice and the store's radios each sit in a closed disclosure, so both
+        // are opened to be measured.
+        await page.getByText('Compare another approach').click();
         await page.getByText('More to try', { exact: true }).click();
         const demo = await weakestEdges(page);
         const radios = await radioEdges(page);
@@ -145,10 +147,15 @@ for (const theme of THEMES) {
 
     test(`draws a button that is off in its own colors in the ${theme} theme`, async ({ page }) => {
         await visitIn(page, theme);
-        const race = page.getByRole('region', { name: 'Two buyers, one unit' });
+        const race = page.getByRole('region', { name: 'Two shoppers, one item' });
         const next = race.getByRole('button', { name: 'Next step' });
         for (let step = 0; step < 8 && (await next.isEnabled()); step += 1) await next.click();
         await expect(next).toHaveAttribute('aria-disabled', 'true');
+        // An accent button's ground fades out as it turns off, so its colors are read once drawn.
+        await page.evaluate(
+            `Promise.all([...document.querySelectorAll('button')].flatMap((button) =>
+                button.getAnimations().map((animation) => animation.finished)))`
+        );
         const off = await page.evaluate<
             { label: string; opacity: string; text: number }[]
         >(`(() => {
@@ -173,6 +180,25 @@ for (const theme of THEMES) {
     });
 }
 
+test('makes "Next step" the race\'s one accent button', async ({ page }) => {
+    await visitIn(page, 'light');
+    const fills = await page.evaluate<{ accent: string; buttons: Record<string, string> }>(`(() => {
+        const probe = document.createElement('i');
+        probe.style.backgroundColor = 'var(--dk-accent)';
+        document.body.append(probe);
+        const accent = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        const buttons = {};
+        for (const button of document.querySelectorAll('#race button')) {
+            buttons[button.textContent.trim()] = getComputedStyle(button).backgroundColor;
+        }
+        return { accent, buttons };
+    })()`);
+    expect(fills.buttons['Next step']).toBe(fills.accent);
+    expect(fills.buttons['Back']).not.toBe(fills.accent);
+    expect(fills.buttons['Start over']).not.toBe(fills.accent);
+});
+
 test('rings every link and control the keyboard reaches, in the accent color', async ({
     page,
     isMobile,
@@ -190,7 +216,8 @@ test('rings every link and control the keyboard reaches, in the accent color', a
         probe.remove();
         return color;
     })()`);
-    // The skip link, then the strip's links, then the page's own links and the race's buttons.
+    // The skip link, then the strip's links, then the page's own links and the race's choices,
+    // disclosures and buttons.
     const seen = new Set<string>();
     for (let press = 0; press < 12; press += 1) {
         await page.keyboard.press('Tab');
@@ -210,7 +237,7 @@ test('rings every link and control the keyboard reaches, in the accent color', a
             color: accentRgb,
         });
     }
-    expect([...seen].sort()).toEqual(['a', 'button']);
+    expect([...seen].sort()).toEqual(['a', 'button', 'input', 'summary']);
 });
 
 test('lets the keyboard skip past the strip to the demo', async ({ page, isMobile }) => {

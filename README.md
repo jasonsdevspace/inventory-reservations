@@ -14,7 +14,7 @@ to install.
 
 <p><a href="https://jasonsdevspace.com/inventory-reservations/"><picture>
 <source media="(prefers-color-scheme: dark)" srcset=".github/readme/race-dark.png">
-<img src=".github/readme/race-light.png" alt="The inventory-reservations demo, where a row lock sells the last unit to one buyer and refuses the other" width="720">
+<img src=".github/readme/race-light.png" alt="The inventory-reservations demo, where with protection the store sells the last item to one shopper and tells the other it is gone" width="720">
 </picture></a></p>
 
 ## Why I built it
@@ -39,8 +39,8 @@ a test that fails without the fix.
 The demo starts Postgres in your browser and says so while it does. Each link opens the demo at
 the right place.
 
-- **[Two buyers, one unit](https://jasonsdevspace.com/inventory-reservations/#race).** Press "No
-  protection", then "Next step" to the end, then press "Row lock" and do it again.
+- **[Two shoppers, one item](https://jasonsdevspace.com/inventory-reservations/#race).** Press
+  "Next step" to the end without protection, then choose "With protection" and do it again.
 - **[A second try with the same receipt](https://jasonsdevspace.com/inventory-reservations/#live).**
   Place an order, then open "More to try" and press "Retry the last order".
 - **[The cart that walked away](https://jasonsdevspace.com/inventory-reservations/#live).** Choose
