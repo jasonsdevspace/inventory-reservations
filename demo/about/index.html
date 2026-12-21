@@ -36,13 +36,14 @@
                 It is built for three people: the store that must never sell what it does not have,
                 the operator who has to explain a stock level after the fact, and the reviewer with
                 two minutes who wants to know whether the person who built it understands the
-                problem. The demo runs the service's own code against a real Postgres database
-                inside your browser, with the same tables, roles and permissions as a deployment. It
-                takes a few seconds to start and says so. Nothing to install, and nothing you try in
-                the demo leaves your machine. The site does count visits to its pages, how long each
-                is read and how far down, and which links out are followed, with a service called
-                Plausible that sets no cookie. It counts nothing when your browser sends Global
-                Privacy Control, a privacy setting some browsers offer. The portfolio's
+                problem. The store you can order from runs the service's own code against a real
+                Postgres database inside your browser, with the same tables, roles and permissions
+                as a deployment. It takes a few seconds to start and says so. The race at the top
+                runs without the database. Nothing to install, and nothing you try in the demo
+                leaves your machine. The site does count visits to its pages, how long each is read
+                and how far down, and which links out are followed, with a service called Plausible
+                that sets no cookie. It counts nothing when your browser sends Global Privacy
+                Control, a privacy setting some browsers offer. The portfolio's
                 <a href="https://jasonsdevspace.com/privacy/">privacy notice</a> says what Plausible
                 receives and what the host logs.
             </p>
@@ -123,8 +124,8 @@
                     Both see one left, both are told yes, and the store has sold something it does
                     not have. The history records that faithfully and does nothing to stop it. Here
                     orders for an item take turns, and the second one reads the first before it
-                    decides. "Show the database steps" opens the exact instructions sent to the
-                    database, for anyone who wants them.
+                    decides. "Show the database steps" shows, in short, what a store would send its
+                    database at each step, for anyone who wants it. The race itself sends nothing.
                     <a href="../#race"
                         >Press "Next step" to the end without protection, then choose "With
                         protection" and do it again.</a
@@ -207,6 +208,32 @@
 
             <section>
                 <p class="dk-explainer-number" aria-hidden="true">03</p>
+                <h2 id="watch">Watching the database work</h2>
+                <p>
+                    The demo's database runs inside the page. Your browser downloads its files when
+                    the demo opens, or uses the copy it kept from an earlier visit. After that,
+                    every query and every answer stays in your browser.
+                </p>
+                <p>
+                    That is why your browser's Network tab, the developer tool that lists what a
+                    page sends and receives, stays quiet while you place orders. It shows the files
+                    the demo opened with. It can also show the visit counts going to Plausible,
+                    links you follow out of the site included. It never shows a query, because no
+                    query goes over the network.
+                </p>
+                <p>
+                    To see the queries, open "Show every query" in the demo, after "Try to break
+                    it". For each press it says which login the queries ran as, what the database
+                    said and how long the answers took. It leaves out the queries that set the
+                    database up, and it drops the oldest presses once it is full. The race is not in
+                    it, because the race sends nothing to the database. It walks through its steps
+                    one at a time, and uses the store's own code to decide each order.
+                    <a href="../#queries">Place an order, then open "Show every query".</a>
+                </p>
+            </section>
+
+            <section>
+                <p class="dk-explainer-number" aria-hidden="true">04</p>
                 <h2 id="hood">Under the hood, briefly</h2>
                 <p>The rest is for engineers.</p>
                 <p>
@@ -240,7 +267,7 @@
             </section>
 
             <section>
-                <p class="dk-explainer-number" aria-hidden="true">04</p>
+                <p class="dk-explainer-number" aria-hidden="true">05</p>
                 <h2 id="who">Who made it</h2>
                 <p>
                     Jason Poteet, as a portfolio project. Why he built it and the choices behind it

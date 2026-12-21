@@ -40,7 +40,8 @@ The demo starts Postgres in your browser and says so while it does. Each link op
 the right place.
 
 - **[Two shoppers, one item](https://jasonsdevspace.com/inventory-reservations/#race).** Press
-  "Next step" to the end without protection, then choose "With protection" and do it again.
+  "Next step" to the end without protection, then choose "With protection" and do it again. The race
+  steps through the service's own decisions and sends nothing to the database.
 - **[A second try with the same receipt](https://jasonsdevspace.com/inventory-reservations/#live).**
   Place an order, then open "More to try" and press "Retry the last order".
 - **[The cart that walked away](https://jasonsdevspace.com/inventory-reservations/#live).** Choose

@@ -174,7 +174,7 @@ export const Race = () => {
             </h2>
             <p className="dk-note">
                 Both shoppers order the last item at the same moment. Press "Next step" to see what
-                the store's own code does.
+                the store's own code decides.
             </p>
 
             <ChoiceField
@@ -246,23 +246,29 @@ export const Race = () => {
 
             <details>
                 <summary>Show the database steps</summary>
-                <div className="race-held">
-                    {ALL_SQL.map((sql) => (
-                        <RoomCopy key={sql}>
-                            <pre className="dk-code">
-                                <code>{sql}</code>
-                            </pre>
-                        </RoomCopy>
-                    ))}
-                    <pre
-                        className="dk-code"
-                        role="region"
-                        aria-label="Database steps"
-                        tabIndex={0}
-                        translate="no"
-                    >
-                        <code>{step.sql}</code>
-                    </pre>
+                <div className="dk-stack dk-stack-heading">
+                    <p className="dk-note">
+                        What a store would send its database at this step, in short. The race itself
+                        sends nothing.
+                    </p>
+                    <div className="race-held">
+                        {ALL_SQL.map((sql) => (
+                            <RoomCopy key={sql}>
+                                <pre className="dk-code">
+                                    <code>{sql}</code>
+                                </pre>
+                            </RoomCopy>
+                        ))}
+                        <pre
+                            className="dk-code"
+                            role="region"
+                            aria-label="Database steps"
+                            tabIndex={0}
+                            translate="no"
+                        >
+                            <code>{step.sql}</code>
+                        </pre>
+                    </div>
                 </div>
             </details>
 
@@ -322,8 +328,9 @@ export const Race = () => {
             </details>
 
             <p className="dk-note">
-                The database in this page does one thing at a time, so here the race goes one step
-                at a time rather than all at once. The full race runs in the{' '}
+                The race sends nothing to the database in this page, which does one thing at a time
+                and could not take two orders at once. So the race goes one step at a time, and the
+                store's own code decides each order. The full race runs in the{' '}
                 <a href={`${REPO_URL}/blob/main/src/postgres/store/store.test.ts`}>tests</a> on
                 every change, with twelve shoppers at once against a real database. The tests also
                 fail if the store without protection ever stops selling twice, which shows they can
