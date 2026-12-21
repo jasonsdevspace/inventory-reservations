@@ -4,8 +4,9 @@ import { BENCHMARK_URL, REPO_URL } from './Portfolio.js';
 
 /*
  * The contention benchmark's recorded results, charted. The data is the
- * results file the benchmark writes, imported as it is, so the charts show
- * exactly what the report page and decision record 2 cite.
+ * results file the benchmark writes, imported as it is, so the charts always
+ * show the same run as the report page. Decision record 2 was argued from the
+ * first run, and its note gives the figures of the latest.
  */
 
 interface Scenario {
