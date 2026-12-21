@@ -3,6 +3,15 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { withTenant } from '../../../src/postgres/pool/connection.js';
 import { bootDemoDatabase, type DemoDatabase } from '../db/boot.js';
 import {
+    ATTEMPTS,
+    fixBadEntry,
+    lastItem,
+    type Pools,
+    type Result,
+    runDailyCheck,
+    writeBadEntry,
+} from './attempts.js';
+import {
     dedent,
     judgeCheck,
     judgeRefusal,
@@ -13,6 +22,7 @@ import {
     rolesOf,
     spoken,
     sqlSent,
+    type Statement,
     timeIn,
     watchedPools,
 } from './tries.js';
@@ -56,8 +66,8 @@ describe('judging a refusal', () => {
         const error = await thrown(demo.app.query('update no_such_table set quantity = -99'));
         const answer = judgeRefusal({ ok: false, error }, '42501', 'The change went through.');
         expect(answer.verdict).toBe('problem');
-        expect(spoken(answer)).toMatch(
-            /^Problem: This try proves nothing either way\. Postgres refused it for another reason\. Postgres said: relation "no_such_table" does not exist/
+        expect(spoken(answer)).toBe(
+            'Problem: This try proves nothing either way. Postgres refused it for another reason. Postgres said: relation "no_such_table" does not exist. Press it again, or open "Show what the database did".'
         );
     });
 
@@ -148,13 +158,47 @@ describe('the record of a try', () => {
         expect(Object.keys(replyOf(error) ?? {}).sort()).toEqual(['code', 'message', 'where']);
     });
 
-    it('records nothing the live store or the start of the database sent', async () => {
+    it('records nothing the live store or another pool sent', async () => {
         const pools = watchedPools(demo.db);
         await demo.store.readInventory('acme', 'DEMO-1');
         await demo.owner.query('select 1');
         expect(pools.statements).toEqual([]);
-        const sql = sqlSent(pools.statements);
-        expect(sql).not.toMatch(/new_password|api_key_hash/);
+    });
+
+    it("keeps the placeholders the database starts with out of every try's record", async () => {
+        // What the page sets in place of a password and the stores' keys when the database starts.
+        const PLACEHOLDER = 'not-used-in-the-browser';
+        const shown = ({ statements, findings }: { statements: Statement[]; findings?: unknown }) =>
+            sqlSent(statements) + postgresSaid(statements, findings);
+
+        // A record that read a placeholder would show it, so the check below can fail.
+        const reading = watchedPools(demo.db);
+        await reading.owner.query('select api_key_hash from merchants');
+        expect(shown(reading)).toContain(PLACEHOLDER);
+
+        const tries: [string, (pools: Pools) => Promise<Result>][] = [
+            ...ATTEMPTS.map(
+                (attempt) =>
+                    [attempt.key, (pools: Pools) => attempt.run(pools, 'acme')] as [
+                        string,
+                        (pools: Pools) => Promise<Result>,
+                    ]
+            ),
+        ];
+        const entry = { merchantId: 'acme', sku: lastItem('acme') };
+        tries.push(
+            ['bad entry', (pools) => writeBadEntry(pools, entry, 'An item')],
+            ['check', runDailyCheck],
+            ['fix', (pools) => fixBadEntry(pools, entry)]
+        );
+        for (const [name, run] of tries) {
+            const pools = watchedPools(demo.db);
+            const { findings } = await run(pools);
+            expect(pools.statements.length, name).toBeGreaterThan(0);
+            expect(shown({ statements: pools.statements, findings }), name).not.toContain(
+                PLACEHOLDER
+            );
+        }
     });
 
     it('runs as the owner the record names once the role is reset', async () => {

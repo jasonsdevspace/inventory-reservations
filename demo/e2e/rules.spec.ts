@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
 /*
@@ -117,6 +118,14 @@ for (const { title, button, role, statement, said, code } of [
 
         await each.getByText('Show what the database did', { exact: true }).click();
         await expect(each.getByRole('definition').filter({ hasText: role })).toHaveCount(1);
+        // The switch of role the SQL opens with is the page's own, and the record says so.
+        await expect(
+            each
+                .getByRole('definition')
+                .filter({ hasText: /^The database in this page has one session/ })
+        ).toHaveText(
+            "The database in this page has one session, so each try starts by choosing who it runs as, with set role for the store's login or reset role for the owner. Outside this demo, the store logs in as reservations_app and cannot switch to any other role."
+        );
         await expect(each.getByRole('region', { name: 'SQL sent' })).toContainText(statement);
         await expect(each.getByRole('region', { name: 'Postgres said' })).toContainText(code);
         await expect(each.getByText(/^On try 2, /)).toHaveText(
@@ -187,4 +196,47 @@ test('takes the bad entry, the check and the fix in order by keyboard, with no b
     await expect(each.getByText(/^Try 3\. Postgres answered /)).toBeVisible();
     await expect(fix).toHaveAttribute('aria-disabled', 'true');
     await expect(write).not.toHaveAttribute('aria-disabled', 'true');
+});
+
+test('names every record of what the database did apart, with no audit findings', async ({
+    page,
+}) => {
+    const rules = await openPanel(page);
+    for (const [title, button] of [
+        ['Rewrite the history as the store', 'Change a past entry'],
+        ["Peek at every store's stock", 'Read stock without naming a store'],
+    ] as const) {
+        const each = card(rules, title);
+        await each.getByRole('button', { name: button, exact: true }).click();
+        await each.getByText('Show what the database did', { exact: true }).click();
+    }
+    const results = await new AxeBuilder({ page }).include('#rules').analyze();
+    expect(results.violations).toEqual([]);
+
+    // Each block is named by its term and its card, so no two regions share a name.
+    for (const title of ['Rewrite the history as the store', "Peek at every store's stock"]) {
+        const each = card(rules, title);
+        await expect(each.getByRole('region', { name: `SQL sent ${title}` })).toBeVisible();
+        await expect(each.getByRole('region', { name: `Postgres said ${title}` })).toBeVisible();
+    }
+});
+
+/*
+ * The hint and the cards sit in the panel's flow, a step apart, as "More to try" spaces its own
+ * contents, and never at the browser's own margin for a paragraph.
+ */
+test('spaces the opened panel by the flow step, as "More to try" is spaced', async ({ page }) => {
+    const rules = await openPanel(page);
+    const live = page.getByRole('region', { name: 'Try it yourself' });
+    await live.getByText('More to try', { exact: true }).click();
+    // The step "More to try" puts between its first two parts, as design-kit's stack sets it.
+    const step = await page.evaluate<number>(`(() => {
+        const [first, second] = document.querySelector('#live details > .dk-stack').children;
+        return second.getBoundingClientRect().top - first.getBoundingClientRect().bottom;
+    })()`);
+    expect(step).toBeGreaterThan(0);
+    const hint = await rules.locator('.dk-note').first().boundingBox();
+    const cards = await rules.locator('.dk-sections').boundingBox();
+    const gap = (cards?.y ?? 0) - ((hint?.y ?? 0) + (hint?.height ?? 0));
+    expect(Math.abs(gap - step)).toBeLessThan(1);
 });

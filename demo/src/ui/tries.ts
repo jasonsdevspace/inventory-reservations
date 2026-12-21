@@ -74,6 +74,9 @@ export const replyOf = (error: unknown): Reply | undefined => {
     return reply;
 };
 
+/** Postgres's message as a sentence, since its messages end without a stop. */
+const sentence = (message: string) => (/[.!?]$/.test(message) ? message : `${message}.`);
+
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** A try that threw before it could show anything, which proves nothing either way. */
@@ -111,7 +114,7 @@ export const judgeRefusal = (
     return {
         verdict: 'problem',
         title: 'This try proves nothing either way.',
-        text: `Postgres refused it for another reason. Postgres said: ${reply.message} Press it again, or open "Show what the database did".`,
+        text: `Postgres refused it for another reason. Postgres said: ${sentence(reply.message)} Press it again, or open "Show what the database did".`,
     };
 };
 
