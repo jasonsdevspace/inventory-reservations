@@ -126,8 +126,9 @@ test('walks the race to its end: sold twice without protection, sold once with i
 
     await stepToTheEnd(page);
     // Each lane keeps the room of every state it can show in hidden copies, so only what is drawn
-    // counts.
-    const drawn = (words: string) => race.getByText(words).filter({ visible: true });
+    // counts. The words are matched whole, since the result says a lane's words in its own sentence.
+    const drawn = (words: string) =>
+        race.getByText(words, { exact: true }).filter({ visible: true });
     await expect(drawn('Order placed')).toHaveCount(2);
     const ledger = race.getByRole('listitem').filter({ visible: true });
     await expect(ledger).toHaveText(['Shopper A, -1', 'Shopper B, -1']);

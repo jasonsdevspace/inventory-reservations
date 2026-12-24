@@ -347,10 +347,11 @@ test('keeps what the database did out of every live region under "Try to break i
 });
 
 /*
- * The quantity takes a few figures, so its field is no wider than 8rem, the width the demo held it
- * to before the field took its measure itself, on a 320 pixel phone and on a laptop.
+ * The quantity takes a few figures, so its box is no wider than 8rem, the width the demo held it to
+ * before the field took its measure itself, on a 320 pixel phone and on a laptop. The field around
+ * it grows to hold the button beside the box wherever both fit.
  */
-test('keeps the quantity field to 8rem on a phone and on a laptop', async ({ page }) => {
+test('keeps the quantity box to 8rem, with its button level on a laptop', async ({ page }) => {
     await page.goto('.');
     const quantity = page.getByRole('spinbutton', { name: 'Quantity' });
     await expect(quantity).toBeVisible({ timeout: 60_000 });
@@ -363,8 +364,13 @@ test('keeps the quantity field to 8rem on a phone and on a laptop', async ({ pag
     );
     for (const width of [320, 1280]) {
         await page.setViewportSize({ width, height: 800 });
-        expect((await field.boundingBox())?.width).toBeLessThanOrEqual(8 * rem);
+        expect((await quantity.boundingBox())?.width).toBeLessThanOrEqual(8 * rem);
     }
+    const box = await quantity.boundingBox();
+    const button = await field.getByRole('button', { name: 'Place an order' }).boundingBox();
+    if (!box || !button) throw new Error('the quantity box or its button is not drawn');
+    expect(button.x).toBeGreaterThanOrEqual(box.x + box.width);
+    expect(Math.abs(button.y + button.height / 2 - (box.y + box.height / 2))).toBeLessThan(1);
 });
 
 /*
