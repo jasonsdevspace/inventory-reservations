@@ -31,8 +31,8 @@ for (const address of ADDRESSES) {
         await answerUnknown(page);
         const answer = await page.goto(address);
         expect(answer?.status()).toBe(404);
-        await expect(heading(page)).toHaveText('Nothing at this address');
-        await expect(page).toHaveTitle('Nothing at this address, inventory-reservations');
+        await expect(heading(page)).toHaveText('Page not found');
+        await expect(page).toHaveTitle('Page not found, inventory-reservations');
         await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
         // The sheet has loaded, since the strip is drawn as a bar with a rule under it.
         await expect(page.locator('.dk-strip')).toHaveCSS('border-bottom-style', 'solid');
