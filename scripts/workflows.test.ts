@@ -468,7 +468,7 @@ describe('the message workflow', () => {
 
     it('calls the shared check pinned to a commit, with the version it was tagged beside it', () => {
         expect(message).toMatch(
-            /^ {8}uses: jasonsdevspace\/tooling\/\.github\/workflows\/pr-message\.yml@[0-9a-f]{40} # pr-message-v\d+\.\d+\.\d+\s*$/m
+            /^ {8}uses: jasonsdevspace\/tooling\/\.github\/workflows\/pr-message\.yml@[0-9a-f]{40} # pr-message\/v\d+\.\d+\.\d+\s*$/m
         );
         expect(message).not.toMatch(/^ {8}steps:/m);
     });

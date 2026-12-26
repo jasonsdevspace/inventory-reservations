@@ -303,7 +303,7 @@ export const Demo = ({ demo }: { readonly demo: DemoDatabase }) => {
     // field, and its error is said on the page's status line.
     const [quantityForm] = useFormRefusal<HTMLFormElement>({
         errorWords: QUANTITY_WORDS,
-        invalid: (failures) => setQuantityError(failures[0]?.words),
+        onInvalid: (failures) => setQuantityError(failures[0]?.words),
     });
     const [busy, setBusy] = useState(false);
     // How many times the store's data has changed, so the copy a visitor's own query runs in can say

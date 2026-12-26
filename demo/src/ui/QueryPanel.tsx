@@ -100,7 +100,7 @@ export const QueryPanel = ({ demo, merchantId, changes }: QueryPanelProps) => {
     const notice = useKeptFocus<HTMLDivElement>(() => runButton.current);
     const [form, refuse] = useFormRefusal<HTMLFormElement>({
         errorWords: { valueMissing: NEEDS },
-        invalid: (failures) => setError(failures[0]?.words),
+        onInvalid: (failures) => setError(failures[0]?.words),
     });
 
     useEffect(() => {
