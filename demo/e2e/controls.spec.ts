@@ -88,10 +88,11 @@ const weakestEdges = (page: Page) =>
  * drawn by the browser and no style the page can read gives their color. The radio's picture is
  * read pixel by pixel, and its edge is the pixel that stands furthest from the ground it sits on.
  * Smoothing only blends the edge toward that ground, so the figure never reads above the color the
- * browser drew.
+ * browser drew. The footer's theme switch draws its choices as words over radios that are out of
+ * sight, so it is left out.
  */
 const radioEdges = async (page: Page) => {
-    const radios = await page.locator("input[type='radio']").all();
+    const radios = await page.locator("main input[type='radio']").all();
     const edges: Record<string, number> = {};
     for (const [index, radio] of radios.entries()) {
         const picture = (await radio.screenshot()).toString('base64');
@@ -107,7 +108,7 @@ const radioEdges = async (page: Page) => {
             const context = canvas.getContext('2d');
             context.drawImage(image, 0, 0);
             const { data } = context.getImageData(0, 0, image.width, image.height);
-            const ground = behind(document.querySelectorAll("input[type='radio']")[${index}]);
+            const ground = behind(document.querySelectorAll("main input[type='radio']")[${index}]);
             let edge = 1;
             for (let at = 0; at < data.length; at += 4) {
                 const pixel = 'rgb(' + data[at] + ', ' + data[at + 1] + ', ' + data[at + 2] + ')';

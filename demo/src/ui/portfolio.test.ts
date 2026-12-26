@@ -122,7 +122,7 @@ describe('whose demo this is', () => {
         expect(description).not.toMatch(/ledger|append-only|postgres/i);
     });
 
-    it('ends with the kit footer, its links and then what the site counts and the privacy notice', () => {
+    it('ends with the kit footer, its links, what the site counts and the theme switch', () => {
         const footer = piece(html, 'footer', 'dk-footer');
         expect(html.indexOf('<footer class="dk-footer"')).toBeGreaterThan(html.indexOf('</main>'));
         // A line of links, then the notice and its link, with no sentence of whose work this is,
@@ -149,6 +149,10 @@ describe('whose demo this is', () => {
         expect(footer).not.toContain(`href="${PORTFOLIO_URL}"`);
         expect(footer).not.toContain(`href="${GITHUB_PROFILE_URL}"`);
         expect(PRIVACY_URL).toBe('https://jasonsdevspace.com/privacy/');
+        // The switch is last, and keeps its room until it is attached.
+        expect(footer.slice(footer.lastIndexOf('</p>'))).toMatch(
+            /^<\/p><div class="dk-theme-switch" hidden="" data-waits="">[\s\S]*<\/div><\/footer>$/
+        );
     });
 });
 
