@@ -53,6 +53,7 @@ describe('the explainer', () => {
             opening.indexOf('nothing you try in the demo leaves your machine'),
             opening.indexOf('Plausible that sets no cookie'),
             opening.indexOf('It counts nothing when your browser sends Global Privacy Control'),
+            opening.indexOf('If you choose a theme in the footer, your browser keeps the choice'),
             opening.search(link),
         ];
         expect(order).not.toContain(-1);

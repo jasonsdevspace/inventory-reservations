@@ -7,9 +7,9 @@ import type { Plugin } from 'vite';
  * allows that, images as data URLs, design-kit's pre-paint theme script by the hash design-kit
  * gives for it, the WebAssembly Postgres runs as, the worker a visitor's own query runs in, and the
  * visit counts' connection to Plausible, and nothing else. design-kit's own plugin puts the script
- * into the page, and the script reads the theme the portfolio saved, so this page and
- * jasonsdevspace.com switch together. The dev server is left without a policy, since Vite injects
- * its styles and its client inline while it serves.
+ * into the page, and the script reads the theme saved for the whole address, on the portfolio or in
+ * the footer here, so this page and jasonsdevspace.com switch together. The dev server is left
+ * without a policy, since Vite injects its styles and its client inline while it serves.
  *
  * Beside it goes a referrer policy that hands any page the visitor goes on to the site's origin and
  * nothing more. A browser already does that for another site, but the portfolio and the other

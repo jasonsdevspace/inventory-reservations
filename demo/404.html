@@ -11,11 +11,13 @@
         />
         <title>Page not found, inventory-reservations</title>
         <link rel="stylesheet" href="/src/styles.css" />
+        <script type="module" src="/src/not-found.ts"></script>
     </head>
     <!--
         GitHub Pages serves this file for any address the site has no page at, however deep, so each
-        link starts from the folder the site is served under and never from the page it is on. It
-        runs no visit counter, which would send the address the visitor typed.
+        link starts from the folder the site is served under and never from the page it is on. Its
+        script attaches the theme switch and never starts the visit counter, which would send the
+        address the visitor typed.
     -->
     <body class="dk-footer-page">
         <a class="dk-skip" href="#main-content">Skip to content</a>
@@ -55,6 +57,7 @@
                 that sends Global Privacy Control.
                 <a href="https://jasonsdevspace.com/privacy/">Privacy</a>
             </p>
+            <!-- theme-switch -->
         </footer>
     </body>
 </html>

@@ -24,11 +24,12 @@ import {
 } from './Portfolio.js';
 
 /*
- * The strip, the footer and the skip link say whose demo this is, and they are the design kit's.
- * The demo draws them from the kit's components, and the explainer and the not-found page, which
- * have no React, write the same markup by hand, so each is held here to what the components draw
- * for it. Rendered to markup with no browser, which is enough to hold the links, their words, their
- * order and the landmarks they sit in.
+ * The strip, the footer and the skip link say whose demo this is, and they are design-kit's. The
+ * demo draws them from its components, and the explainer and the not-found page, which have no
+ * React, write the same markup by hand, so each is held here to what the components draw for it.
+ * The theme switch is left out of that, since the build fills it in from its component. Rendered to
+ * markup with no browser, which is enough to hold the links, their words, their order and the
+ * landmarks they sit in.
  */
 
 const LICENSE_URL = `${REPO_URL}/blob/main/LICENSE`;
@@ -122,7 +123,7 @@ describe('whose demo this is', () => {
         expect(description).not.toMatch(/ledger|append-only|postgres/i);
     });
 
-    it('ends with the kit footer, its links and then what the site counts and the privacy notice', () => {
+    it('ends with the design-kit footer, its links, its notice and the theme switch', () => {
         const footer = piece(html, 'footer', 'dk-footer');
         expect(html.indexOf('<footer class="dk-footer"')).toBeGreaterThan(html.indexOf('</main>'));
         // A line of links, then the notice and its link, with no sentence of whose work this is,
@@ -149,6 +150,10 @@ describe('whose demo this is', () => {
         expect(footer).not.toContain(`href="${PORTFOLIO_URL}"`);
         expect(footer).not.toContain(`href="${GITHUB_PROFILE_URL}"`);
         expect(PRIVACY_URL).toBe('https://jasonsdevspace.com/privacy/');
+        // The switch is last, and keeps its room until it is attached.
+        expect(footer.slice(footer.lastIndexOf('</p>'))).toMatch(
+            /^<\/p><div class="dk-theme-switch" hidden="" data-waits="">[\s\S]*<\/div><\/footer>$/
+        );
     });
 });
 
@@ -229,7 +234,7 @@ it('the not-found page starts every link from the folder the site is served unde
     ).toEqual([]);
 });
 
-describe('the theme the portfolio saved', () => {
+describe('the theme saved for the whole address', () => {
     it('is set before the first paint on every page, by the kit script in the head', () => {
         for (const page of [indexHtml, aboutHtml, notFoundHtml]) {
             expect(page.indexOf(THEME_PLACEHOLDER)).toBeGreaterThan(-1);

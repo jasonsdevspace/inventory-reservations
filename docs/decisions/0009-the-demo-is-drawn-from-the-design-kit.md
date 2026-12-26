@@ -67,6 +67,18 @@ demo's own.
 What stayed the demo's: the palette, the race's lanes and its step, the stock breakdown's bar and
 figures, the ledger's colors for a unit taken and given back, and the charts.
 
+**Amended, 2026-12-26, with design-kit 0.9.22.** Every page's footer ends on design-kit's theme
+switch. A theme chosen on the portfolio is saved for the whole address, so these pages drew it with
+nothing on them to change it. It sits in the footer rather than the strip at the top, since a
+visitor sets a theme once or twice and the top of the page is for what the demo shows. The demo's
+page gives the switch to `DemoFooter`. The explainer and the not-found page each hold a comment last
+in the footer, which `demo/src/theme-switch.ts` fills with the same component as the page is built.
+The other way was the switch's markup written into both and held to the component by a test, which
+leaves two copies to edit at each release. The build fails on a footer without the comment, with
+two, or with it anywhere but last. The not-found page has the switch too, and so runs a script where
+it ran none, which [record 8](0008-visits-are-counted-by-path.md) covers. The switch adds about 2.5
+KB of script to the demo's page and about 4 KB to the explainer, inside the Lighthouse budgets.
+
 ## Consequences
 
 - The demo no longer keeps a stylesheet for anything the kit draws. Its own sheet holds its palette
@@ -78,7 +90,8 @@ figures, the ledger's colors for a unit taken and given back, and the charts.
 - The strip's first link now reads "Jason Poteet" and leads to the portfolio, as on every demo
   drawn from the kit.
 - The footer is the kit's line of links, then what the site counts of a visit and a link to the
-  portfolio's privacy notice, which covers the demo. It leaves whose work this is to the strip.
+  portfolio's privacy notice, which covers the demo, then the theme switch. It leaves whose work
+  this is to the strip.
 - The page's column is the kit's, wider than the demo's was, and its prose holds to the kit's
   measure.
 - What the store returned sits inside its callout in the demo's reports, since the kit holds a
@@ -94,7 +107,12 @@ figures, the ledger's colors for a unit taken and given back, and the charts.
   explainer's hand-written markup to the same words, lines, classes on each line and links, and
   holds both pages to asking for the kit's theme script in their head.
 - A browser test walks every page the demo serves, found in the build, and holds each footer to its
-  line of links, then the notice and its link to the portfolio's privacy notice.
+  line of links, then the notice and its link to the portfolio's privacy notice, then the theme
+  switch.
+- A unit test fills the switch's place in both hand-written pages and refuses a place that is
+  missing, doubled, not last or outside the footer. A browser test finds a saved theme shown on each
+  page and a choice made there saved, and each hand-written footer as tall before the switch is
+  attached as after.
 - A unit test lets the kit's `"use client"` warning through and fails the build on the same
   directive from another package or the demo's own code, and on another directive from the kit.
 - The browser tests hold every button's, field's and accent link's edge to 3 to 1 in both themes,

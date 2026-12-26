@@ -8,6 +8,7 @@ import { defineConfig } from 'vite';
 import { failOnWarning } from './src/build-logs.js';
 import { pagePolicy } from './src/page-policy.js';
 import { savedCopy } from './src/saved-copy.js';
+import { themeSwitch } from './src/theme-switch.js';
 
 /*
  * The demo imports the service's own modules from ../src rather than copies
@@ -27,10 +28,11 @@ import { savedCopy } from './src/saved-copy.js';
  *
  * The explainer at about/ is a second page, so it is listed as an input
  * beside the demo's own, or the build would leave it out. Its entry only
- * starts the visit counter, so the counter is the one script chunk the two
- * pages share and the explainer never loads the demo's database client. The
- * not-found page, 404.html, is a third. GitHub Pages serves it for an address
- * that has none, and it names no entry, so it loads a sheet and no script.
+ * starts the visit counter and attaches the footer's theme switch, so the
+ * explainer never loads the demo's database client. The not-found page,
+ * 404.html, is a third. GitHub Pages serves it for an address that has none,
+ * and its entry attaches the switch alone, so the switch is built into a
+ * file of its own and that page never loads the counter.
  *
  * A bundler warning fails the build, as build-logs.ts explains. Vite's
  * notice that a chunk is large is printed by Vite itself, never reaches that
@@ -52,7 +54,7 @@ import { savedCopy } from './src/saved-copy.js';
  */
 export default defineConfig({
     base: process.env.DEMO_BASE ?? '/',
-    plugins: [react(), themeScriptPlugin(), pagePolicy(), savedCopy()],
+    plugins: [react(), themeScriptPlugin(), pagePolicy(), themeSwitch(), savedCopy()],
     server: { fs: { allow: ['..'] } },
     optimizeDeps: { exclude: ['@electric-sql/pglite'] },
     build: {

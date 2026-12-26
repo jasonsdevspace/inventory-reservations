@@ -6,7 +6,7 @@ import { expect, test } from '@playwright/test';
 /*
  * The footer at the end of every page the build serves: a line of links, then what the site counts
  * of a visit and a link to the portfolio's privacy notice, with no sentence of whose work this is,
- * which the strip above already says.
+ * which the strip above already says, then the theme switch.
  */
 
 /**
@@ -25,7 +25,7 @@ test('walks the demo, the explainer and the not-found page', () => {
 });
 
 for (const path of PAGES) {
-    test(`ends ${path} on the footer's links, then its notice and the link to the privacy notice`, async ({
+    test(`ends ${path} on the footer's links, its notice and the theme switch`, async ({
         page,
     }) => {
         await page.goto(path);
@@ -51,5 +51,9 @@ for (const path of PAGES) {
         await expect(privacy).toHaveText('Privacy');
         await expect(privacy).toHaveAttribute('href', 'https://jasonsdevspace.com/privacy/');
         await expect(privacy).not.toHaveAttribute('aria-current');
+
+        const theme = footer.getByRole('radiogroup', { name: 'Theme' });
+        await expect(theme.getByRole('radio')).toHaveCount(3);
+        await expect(footer.locator('> :not(noscript)').last()).toHaveClass('dk-theme-switch');
     });
 }

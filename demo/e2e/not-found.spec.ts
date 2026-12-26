@@ -36,10 +36,20 @@ for (const address of ADDRESSES) {
         await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
         // The sheet has loaded, since the strip is drawn as a bar with a rule under it.
         await expect(page.locator('.dk-strip')).toHaveCSS('border-bottom-style', 'solid');
-        // The page and its sheet, and neither the database nor the visit counter, which would send
-        // the address typed. A browser may ask for the site's tab icon by itself.
-        const loaded = asked.filter((request) => !request.endsWith('/favicon.ico'));
-        expect(loaded.map((request) => request.split(' ')[0])).toEqual(['document', 'stylesheet']);
+        // The page, its sheet and the script of its theme switch, and neither the database nor the
+        // visit counter, which would send the address typed. A browser may ask for the site's tab
+        // icon by itself.
+        await expect(page.getByRole('radiogroup', { name: 'Theme' })).toBeVisible();
+        const loaded = asked
+            .filter((request) => !request.endsWith('/favicon.ico'))
+            .map((request) => request.split(' '));
+        expect(new Set(loaded.map(([type]) => type))).toEqual(
+            new Set(['document', 'script', 'stylesheet'])
+        );
+        for (const [type, url = ''] of loaded) {
+            if (type !== 'script') continue;
+            expect(await (await page.request.get(url)).text(), url).not.toContain('plausible.io');
+        }
 
         const ways = page.getByRole('main').getByRole('link');
         await expect(ways).toHaveText(['Back to the demo', 'How it works']);
@@ -54,6 +64,40 @@ for (const address of ADDRESSES) {
         }
     });
 }
+
+/**
+ * Plausible's tracker counts nothing on localhost or under an automated browser, so the built site
+ * is answered here under a made-up address, by a browser that does not say it is automated.
+ */
+test('counts no visit, where the page on how it works is counted', async ({
+    page,
+    request,
+    baseURL,
+}) => {
+    const base = new URL(baseURL ?? '');
+    const site = `https://demo.example${base.pathname}`;
+    await page.addInitScript(
+        "Object.defineProperty(navigator, 'webdriver', { get: () => false });"
+    );
+    const counted: string[] = [];
+    await page.route('https://plausible.io/**', (route) => {
+        counted.push(route.request().postData() ?? '');
+        return route.fulfill({ status: 202, body: 'ok' });
+    });
+    await page.route('https://demo.example/**', async (route) => {
+        const { pathname } = new URL(route.request().url());
+        return route.fulfill({ response: await request.get(new URL(pathname, base).href) });
+    });
+    await answerUnknown(page);
+
+    await page.goto(`${site}no-such-page/typed`);
+    await expect(heading(page)).toHaveText('Page not found');
+    await expect(page.getByRole('radiogroup', { name: 'Theme' })).toBeVisible();
+    await page.goto(`${site}about/`);
+    // The explainer's count arrives, so the counter runs here, and it is the only one.
+    await expect.poll(() => counted.length).toBeGreaterThan(0);
+    expect(counted.filter((sent) => !sent.includes(`${site}about/`))).toEqual([]);
+});
 
 test('the skip link carries the next Tab past the top to the first way on', async ({
     page,
@@ -116,6 +160,11 @@ test.describe('without script', () => {
         await page.goto('./no-such-page/a/b/c');
         await expect(heading(page)).toBeVisible();
         await expect(page.locator('.dk-strip')).toHaveCSS('border-bottom-style', 'solid');
+        // A line stands where the theme switch would, and the switch keeps no empty room beside it.
+        const line = page.locator('footer .dk-theme-switch-noscript');
+        await expect(line).toBeVisible();
+        await expect(line).toHaveText('With scripts on, a Theme switch sits here.');
+        expect(await page.locator('footer .dk-theme-switch').boundingBox()).toBeNull();
         await page.getByRole('link', { name: 'Back to the demo' }).click();
         await expect(page).toHaveURL(baseURL ?? '');
     });

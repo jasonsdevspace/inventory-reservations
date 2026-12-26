@@ -58,7 +58,8 @@ finding fails the pull request.
 
 The pages are built for design-kit's browser floor, the build target in `demo/vite.config.ts`, and
 the demo needs WebAssembly, since Postgres runs in the page as WebAssembly. Every page follows the
-system's light or dark setting unless the visitor has chosen a theme on jasonsdevspace.com.
+system's light or dark setting unless the visitor has chosen a theme, in the footer here or
+elsewhere on jasonsdevspace.com.
 
 ## Known limitations
 
