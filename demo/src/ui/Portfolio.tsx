@@ -3,8 +3,8 @@ import { DemoFooter, PortfolioStrip, ThemeSwitch } from '@jasonsdevspace/design-
 import { useEffect, useRef } from 'react';
 
 /**
- * The two pieces of chrome that say whose demo this is, the design kit's strip above the page and
- * its footer below it, with this demo's links in them.
+ * The two pieces of chrome that say whose demo this is, design-kit's strip above the page and its
+ * footer below it, with this demo's links in them.
  *
  * The strip answers the questions a visitor has on landing, who made this, what it shows and where
  * the code is, and nothing more. The footer is the exit after a long scroll: a line of links, then
@@ -19,7 +19,7 @@ export const BENCHMARK_URL = `${REPO_URL}/blob/main/docs/benchmarks/results.md`;
 export const ABOUT_URL = './about/';
 /**
  * The portfolio's privacy notice, which covers the demo, since the demo counts its visits under the
- * portfolio's site and keeps nothing on the device but the theme, which is the portfolio's own.
+ * portfolio's site and keeps nothing on the device but the theme, which the portfolio reads too.
  */
 export const PRIVACY_URL = 'https://jasonsdevspace.com/privacy/';
 /** What the site counts of a visit, before the footer's link to the privacy notice. */

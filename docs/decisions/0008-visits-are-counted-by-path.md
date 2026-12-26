@@ -45,9 +45,9 @@ signal.
 since its address could hold anything a visitor typed. It ran no script until its footer took
 design-kit's theme switch, and its entry now attaches the switch and nothing else. The build puts
 the switch in a file of its own, which the demo's page and the explainer share with it, so the
-not-found page never loads the counter. That is one small request more on the other two pages. One
-file with the switch and the counter in it would have sent the counter's code to a page that must
-never start it, and would have been no smaller.
+not-found page never loads the counter. The separate file costs the other two pages one small
+request more. One file with the switch and the counter in it would have sent the counter's code to a
+page that must never start it.
 
 ## Consequences
 
@@ -71,8 +71,9 @@ never start it, and would have been no smaller.
   browser sends Global Privacy Control, and leaves the page alone when the tracker throws.
 - A unit test holds every address sent to its path: the page's, the one before it and a link out's,
   keeps a shared link's tags on the page's, and sends nothing for an address that cannot be read.
-- A unit test asks git for every page the demo serves, a page not yet added included, finds each
-  one's entry, and finds each entry starting the counter, so a page added later is held to it too.
+- A unit test asks git for every page the demo serves but the not-found page, a page not yet added
+  included, finds each one's entry, and finds each entry starting the counter, so a page added later
+  is held to it too.
 - A unit test bundles the not-found page's entry and finds no counter in it. A browser test answers
   the built site under a made-up address, where the tracker runs, and finds the explainer counted
   and the not-found page not.

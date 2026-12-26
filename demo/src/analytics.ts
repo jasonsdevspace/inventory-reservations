@@ -7,7 +7,7 @@ import { trackingAllowed } from './privacy.js';
  * site the whole of jasonsdevspace.com counts under, so a visit from the
  * portfolio into the demo reads as one journey.
  *
- * Nothing is stored in the browser and no cookie is set. A visitor whose
+ * Nothing is stored by the counter and no cookie is set. A visitor whose
  * browser sends Global Privacy Control is not counted at all. Only the path
  * of a page is sent, of the page before it and of a link out, never the
  * fragment, and never a query but the tags a shared link carries. An address

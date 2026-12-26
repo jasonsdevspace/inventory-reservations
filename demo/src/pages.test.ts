@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 const demo = new URL('..', import.meta.url);
 
-/** An entry's script with everything it imports in it, as the build would write it. */
+/** An entry's script with everything it imports in it, joined into one text to search. */
 const bundled = async (entry: string): Promise<string> => {
     const built = await build({
         configFile: false,
@@ -52,7 +52,7 @@ describe('the demo\u2019s pages', () => {
         const entries = [...html.matchAll(/<script type="module" src="\/([^"]+)"/g)];
         expect(entries.map(([, entry]) => entry)).toEqual(['src/not-found.ts']);
         expect(await bundled('src/not-found.ts')).not.toContain('plausible.io');
-        // The address the counter sends to is in the explainer's script, so its absence says much.
+        // The explainer's script holds the address the counter sends to, so the check can find it.
         expect(await bundled('src/about.ts')).toContain('plausible.io');
     });
 });

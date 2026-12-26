@@ -75,10 +75,9 @@ page gives the switch to `DemoFooter`. The explainer and the not-found page each
 in the footer, which `demo/src/theme-switch.ts` fills with the same component as the page is built.
 The other way was the switch's markup written into both and held to the component by a test, which
 leaves two copies to edit at each release. The build fails on a footer without the comment, with
-two, or with it anywhere but last.
-The not-found page has the switch too, and so runs a script where it ran none, which [record
-8](0008-visits-are-counted-by-path.md) covers. The switch adds about 3 KB of script to the demo's
-page and about 4 KB to the explainer, inside the Lighthouse budgets.
+two, or with it anywhere but last. The not-found page has the switch too, and so runs a script where
+it ran none, which [record 8](0008-visits-are-counted-by-path.md) covers. The switch adds about 2.5
+KB of script to the demo's page and about 4 KB to the explainer, inside the Lighthouse budgets.
 
 ## Consequences
 
@@ -91,7 +90,8 @@ page and about 4 KB to the explainer, inside the Lighthouse budgets.
 - The strip's first link now reads "Jason Poteet" and leads to the portfolio, as on every demo
   drawn from the kit.
 - The footer is the kit's line of links, then what the site counts of a visit and a link to the
-  portfolio's privacy notice, which covers the demo. It leaves whose work this is to the strip.
+  portfolio's privacy notice, which covers the demo, then the theme switch. It leaves whose work
+  this is to the strip.
 - The page's column is the kit's, wider than the demo's was, and its prose holds to the kit's
   measure.
 - What the store returned sits inside its callout in the demo's reports, since the kit holds a
