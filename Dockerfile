@@ -20,7 +20,7 @@
 # months after Debian's next release. The tag stays up with nothing new under it, so Dependabot has
 # nothing to propose, and the Node inside it stops getting fixes, which the weekly Grype scan
 # reports. Moving to the next Debian release is done by hand, in all three stages at once.
-FROM node:24-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7 AS build
+FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS build
 WORKDIR /app
 # The repository's .npmrc comes in with the package files, so npm in the image runs no install
 # script and fetches no git or URL dependency, as it does in the checkout.
@@ -32,7 +32,7 @@ RUN npm run build
 
 # Production dependencies only, resolved separately so the dev toolchain never
 # reaches the final image.
-FROM node:24-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7 AS dependencies
+FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS dependencies
 WORKDIR /app
 COPY .npmrc package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts
