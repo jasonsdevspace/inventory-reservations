@@ -81,6 +81,10 @@ updates:
           # The Node types follow the Node major in .nvmrc.
           - dependency-name: '@types/node'
             update-types: ['version-update:semver-major']
+          # PGlite 0.6 moves to PostgreSQL 19, which grows the demo's database download past its
+          # budget for nothing the demo uses.
+          - dependency-name: '@electric-sql/pglite'
+            versions: ['>=0.6.0']
 
     - package-ecosystem: github-actions
       directory: /
