@@ -31,7 +31,7 @@
     "license": "MIT",
     "devDependencies": {
         "@jasonsdevspace/config": "0.2.1",
-        "@jasonsdevspace/prose-check": "0.4.0",
+        "@jasonsdevspace/prose-check": "0.4.1",
         "@jasonsdevspace/repo-check": "0.8.0",
         "@types/node": "^24.19.5",
         "@types/pg": "^8.23.1",
