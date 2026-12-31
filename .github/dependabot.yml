@@ -10,6 +10,8 @@
 # TypeScript, its lint plugin and the shared config in a group of their own, and each of the
 # house's checks in one of its own.
 # Security fixes arrive separately, as soon as an advisory is published.
+# Each update is assigned to the maintainer as it opens, security fixes included, so none waits
+# unseen.
 # Each update carries the dependencies label alone, so pull requests sort by
 # the kind of work rather than by the package manager.
 version: 2
@@ -27,6 +29,7 @@ updates:
               - '@jasonsdevspace/repo-check'
               - '@jasonsdevspace/config'
       labels: ['dependencies']
+      assignees: ['jasonsdevspace']
       groups:
           # The prose check moves in a pull request of its own, since a new rule can fail this
           # repository's own text and should not hold back the other updates.
@@ -66,6 +69,7 @@ updates:
       cooldown:
           default-days: 14
       labels: ['dependencies']
+      assignees: ['jasonsdevspace']
       groups:
           demo:
               update-types: [minor, patch]
@@ -88,13 +92,16 @@ updates:
           exclude:
               - 'jasonsdevspace/tooling*'
       labels: ['dependencies']
+      assignees: ['jasonsdevspace']
       groups:
           # The shared message check moves in a pull request of its own, since a new rule can fail
           # this repository's own text and should not hold back the other updates.
           pr-message:
               patterns: ['jasonsdevspace/tooling*']
+          # A major comes in a pull request of its own, since it can need a change to the workflow.
           actions:
               patterns: ['*']
+              update-types: [minor, patch]
 
     # The base images in the Dockerfile, including the distroless runtime. Base images get no
     # security updates of their own, so a patched image arrives only on this schedule, which stays
@@ -106,6 +113,7 @@ updates:
       cooldown:
           default-days: 7
       labels: ['dependencies']
+      assignees: ['jasonsdevspace']
       # A Node major moves the build stages and the distroless runtime
       # together, along with .nvmrc, the engines field and the Node types in
       # the service and the demo, so it is a deliberate
@@ -124,3 +132,4 @@ updates:
       cooldown:
           default-days: 7
       labels: ['dependencies']
+      assignees: ['jasonsdevspace']
