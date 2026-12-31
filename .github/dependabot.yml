@@ -1,6 +1,7 @@
 # Monthly checks for newer versions of everything this repo depends on, so minor and patch
 # updates arrive once a month, one pull request per group, and are reviewed in one sitting.
-# A major still comes in a pull request of its own.
+# A major still comes in a pull request of its own, and the majors of the workflow actions share
+# one.
 # A version is offered on the first monthly run at least two weeks after its release, so one
 # pulled soon after its release is never proposed. The base images are the exception, below.
 #
@@ -98,10 +99,14 @@ updates:
           # this repository's own text and should not hold back the other updates.
           pr-message:
               patterns: ['jasonsdevspace/tooling*']
-          # A major comes in a pull request of its own, since it can need a change to the workflow.
           actions:
               patterns: ['*']
               update-types: [minor, patch]
+          # Majors come in a pull request of their own, since one can need a change to the workflow.
+          # They come together, since some actions work in pairs and half a pair can fail a release.
+          major-actions:
+              patterns: ['*']
+              update-types: [major]
 
     # The base images in the Dockerfile, including the distroless runtime. Base images get no
     # security updates of their own, so a patched image arrives only on this schedule, which stays
