@@ -55,6 +55,9 @@ what should happen and how to see it.
 
 ## Pull requests
 
+Pull requests come only from collaborators. [How to become a
+collaborator](https://github.com/jasonsdevspace/.github/blob/main/COLLABORATING.md) says how to ask.
+
 A pull request targets main and follows the template in `.github/pull_request_template.md`. Pull
 requests are squashed, so the title becomes the commit on main, and the title and the body both
 pass the commit message check. The body says what changed and why, with no counts, no checklist and
